@@ -266,17 +266,17 @@ func TestMouseInteractions(t *testing.T) {
 	newM, _ = m.Update(sidebarWheelDown)
 	m = newM.(Model)
 
-	// 7. Click on Env button in status bar (X: 35, Y: 29) -> Opens Environment Modal
+	// 7. Click on Env [E] in header (X: 45, Y: 2) -> Opens Environment Modal
 	envClick := tea.MouseMsg{
-		X:      35,
-		Y:      29,
+		X:      45,
+		Y:      2,
 		Action: tea.MouseActionPress,
 		Button: tea.MouseButtonLeft,
 	}
 	newM, _ = m.Update(envClick)
 	m = newM.(Model)
 	if !m.IsEnvModalOpen {
-		t.Errorf("Expected IsEnvModalOpen to be true after clicking Env in status bar")
+		t.Errorf("Expected IsEnvModalOpen to be true after clicking Env in header")
 	}
 
 	// Click on second environment inside modal to activate it
@@ -781,18 +781,12 @@ func TestThemeCycling(t *testing.T) {
 		t.Errorf("Expected modal title in Dracula theme")
 	}
 
-	// Click on [T] Theme in status bar (X: 72, Y: 29) -> cycles back to Mocha
+	// Press 't' again -> cycles back to Mocha
 	m.IsEnvModalOpen = false
-	themeClick := tea.MouseMsg{
-		X:      72,
-		Y:      29,
-		Action: tea.MouseActionPress,
-		Button: tea.MouseButtonLeft,
-	}
-	newM, _ = m.Update(themeClick)
+	newM, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'t'}})
 	m = newM.(Model)
 	if m.Theme.Name != "Catppuccin Mocha" {
-		t.Errorf("Expected cycle back to Mocha via mouse click, got %s", m.Theme.Name)
+		t.Errorf("Expected cycle back to Mocha, got %s", m.Theme.Name)
 	}
 }
 
@@ -919,10 +913,19 @@ func TestDynamicHelpBarsAndSendShortcuts(t *testing.T) {
 	m.Width = 140
 	m.Height = 30
 
-	// 1. Normal mode: shows [Space] Send and [T] Theme
-	viewNormal := m.View()
-	if !strings.Contains(viewNormal, "[Space] Send") || !strings.Contains(viewNormal, "[T] Theme") {
-		t.Fatalf("Expected normal mode help to show [Space] Send and [T] Theme")
+	// 1. Normal mode: header shows dynamic hints ([Space] Send, [U] Edit URL),
+	// bottom status bar shows [?] Help instead of duplicating shortcuts.
+	viewNormal := ansi.Strip(m.View())
+	if !strings.Contains(viewNormal, "[Space] Send") || !strings.Contains(viewNormal, "[?] Help") {
+		t.Fatalf("Expected normal mode view to show [Space] Send and [?] Help")
+	}
+	linesNormal := strings.Split(viewNormal, "\n")
+	bottomBar := linesNormal[len(linesNormal)-1]
+	if strings.Contains(bottomBar, "[Space] Send") {
+		t.Fatalf("Bottom status bar should not duplicate header shortcuts: %q", bottomBar)
+	}
+	if !strings.Contains(bottomBar, "[?] Help") {
+		t.Fatalf("Bottom status bar should show [?] Help: %q", bottomBar)
 	}
 
 	// 2. Pressing Space in normal mode starts async request sending
@@ -939,9 +942,9 @@ func TestDynamicHelpBarsAndSendShortcuts(t *testing.T) {
 	if !m.IsEditingContent {
 		t.Fatalf("Expected IsEditingContent=true")
 	}
-	viewEdit := m.View()
-	if strings.Contains(viewEdit, "[T] Theme") || strings.Contains(viewEdit, "[Space] Send") {
-		t.Fatalf("Expected content edit mode NOT to show [T] Theme or [Space] Send")
+	viewEdit := ansi.Strip(m.View())
+	if strings.Contains(viewEdit, "[U] Edit URL") || strings.Contains(viewEdit, "[Space] Send") {
+		t.Fatalf("Expected content edit mode NOT to show [U] Edit URL or [Space] Send")
 	}
 	if !strings.Contains(viewEdit, "[Esc] Done Editing") || !strings.Contains(viewEdit, "[Ctrl+R] Send") {
 		t.Fatalf("Expected content edit mode to show [Esc] Done Editing and [Ctrl+R] Send")
@@ -960,9 +963,9 @@ func TestDynamicHelpBarsAndSendShortcuts(t *testing.T) {
 	m = newM.(Model)
 	newM, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'u'}})
 	m = newM.(Model)
-	viewURL := m.View()
-	if !strings.Contains(viewURL, "[Enter] Apply URL") || strings.Contains(viewURL, "[T] Theme") {
-		t.Fatalf("Expected URL edit mode to show [Enter] Apply URL and hide [T] Theme")
+	viewURL := ansi.Strip(m.View())
+	if !strings.Contains(viewURL, "[Enter] Apply URL") || strings.Contains(viewURL, "[Space] Send") {
+		t.Fatalf("Expected URL edit mode to show [Enter] Apply URL and hide [Space] Send")
 	}
 }
 

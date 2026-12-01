@@ -113,6 +113,10 @@ type Model struct {
 	OAuth       *bru.OAuth2Manager
 	OAuthPrompt *oauthPromptState
 
+	// Keyboard Shortcuts Help Modal
+	IsHelpModalOpen bool
+	HelpScroll      int
+
 	// Async request execution
 	IsSending  bool
 	cancelSend context.CancelFunc
@@ -126,12 +130,6 @@ const maxScriptLogs = 500
 type requestDoneMsg struct {
 	result *bru.RunResult
 	label  string // e.g. "GET Get User", used as console separator
-}
-
-// shortcut describes one entry of the context-sensitive help bar.
-type shortcut struct {
-	Label  string
-	Action func(m *Model) tea.Cmd
 }
 
 func NewModel(coll *bru.BrunoCollection) Model {
@@ -255,6 +253,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tea.KeyMsg:
 		m.Hover = nil
+		if m.IsHelpModalOpen {
+			return m.handleHelpModalKeys(msg)
+		}
 		if m.OAuthPrompt != nil {
 			return m.handleOAuthPromptKeys(msg)
 		}
@@ -430,6 +431,18 @@ func (m *Model) commitPendingEdits() {
 
 func (m *Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	if m.Width <= 0 || m.Height <= 0 {
+		return *m, nil
+	}
+
+	if m.IsHelpModalOpen {
+		return m.handleHelpModalMouse(msg)
+	}
+
+	// Clicking [?] Help on the bottom status bar opens the shortcuts modal
+	// from any view (except while autocomplete is occupying the status bar).
+	if msg.Action == tea.MouseActionPress && msg.Button == tea.MouseButtonLeft &&
+		msg.Y >= m.Height-1 && len(m.ACCandidates) == 0 && msg.X >= m.helpStatusButtonStartCol() {
+		m.openHelpModal()
 		return *m, nil
 	}
 
@@ -677,21 +690,6 @@ func (m *Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 				} else {
 					m.acceptAutocomplete()
 				}
-				return *m, nil
-			}
-
-			// Dynamic, context-sensitive shortcuts: compute click regions
-			// from the very same list that renderStatusBar draws.
-			col := 1
-			for _, sc := range m.currentShortcuts() {
-				w := ansi.StringWidth(sc.Label)
-				if msg.X >= col && msg.X < col+w+3 {
-					if sc.Action != nil {
-						return *m, sc.Action(m)
-					}
-					return *m, nil
-				}
-				col += w + 3
 			}
 			return *m, nil
 		}
@@ -1193,6 +1191,9 @@ func (m *Model) handleNormalKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case "t", "T":
 		m.cycleTheme()
+
+	case "?", "f1":
+		m.openHelpModal()
 
 	case "1":
 		m.ActiveTab = "headers"
@@ -2075,28 +2076,24 @@ func (m Model) baseView() string {
 	content := m.renderContent(contentW, bodyH)
 
 	body := lipgloss.JoinHorizontal(lipgloss.Top, sidebar, content)
-	base := lipgloss.JoinVertical(lipgloss.Left, header, body, statusBar)
+	screen := lipgloss.JoinVertical(lipgloss.Left, header, body, statusBar)
 
-	if m.IsNewReqPromptOpen {
-		modal := m.renderNewReqModal()
-		return overlayModal(base, modal, m.Width, m.Height)
+	switch {
+	case m.IsNewReqPromptOpen:
+		screen = overlayModal(screen, m.renderNewReqModal(), m.Width, m.Height)
+	case m.IsEnvPromptOpen:
+		screen = overlayModal(screen, m.renderPromptModal(), m.Width, m.Height)
+	case m.IsEnvModalOpen:
+		screen = overlayModal(screen, m.renderEnvironmentModal(), m.Width, m.Height)
+	case m.OAuthPrompt != nil:
+		screen = overlayModal(screen, m.renderOAuthPromptModal(), m.Width, m.Height)
 	}
 
-	if m.IsEnvPromptOpen {
-		modal := m.renderPromptModal()
-		return overlayModal(base, modal, m.Width, m.Height)
+	if m.IsHelpModalOpen {
+		return overlayModal(screen, m.renderHelpModal(), m.Width, m.Height)
 	}
 
-	if m.IsEnvModalOpen {
-		modal := m.renderEnvironmentModal()
-		return overlayModal(base, modal, m.Width, m.Height)
-	}
-
-	if m.OAuthPrompt != nil {
-		return overlayModal(base, m.renderOAuthPromptModal(), m.Width, m.Height)
-	}
-
-	return base
+	return screen
 }
 
 func (m Model) renderHeader(width, height int) string {
@@ -2608,25 +2605,42 @@ func (m Model) renderStatusBar(width int) string {
 		return padAndPaint(acTitle+strings.Join(cands, "")+hints, width, m.Theme.Fg, m.Theme.Surface)
 	}
 
-	var labels []string
-	for _, sc := range m.currentShortcuts() {
-		labels = append(labels, sc.Label)
-	}
-	shortcuts := lipgloss.NewStyle().
-		Foreground(lipgloss.Color(m.Theme.Fg)).
-		Render(" " + strings.Join(labels, "   "))
-
-	status := lipgloss.NewStyle().
+	statusStyle := lipgloss.NewStyle().
 		Foreground(lipgloss.Color(m.Theme.Accent)).
-		Bold(true).
-		Render(m.StatusMsg)
+		Bold(true)
+	helpKeyStyle := lipgloss.NewStyle().
+		Foreground(lipgloss.Color(m.Theme.Patch)).
+		Bold(true)
+	helpTextStyle := lipgloss.NewStyle().
+		Foreground(lipgloss.Color(m.Theme.Fg))
 
-	barText := fmt.Sprintf("%s  │  %s", shortcuts, status)
+	helpBtn := " " + helpKeyStyle.Render("[?]") + helpTextStyle.Render(" Help ")
+	btnW := ansi.StringWidth(helpBtn)
+
+	maxStatusW := width - btnW - 2
+	if maxStatusW < 0 {
+		maxStatusW = 0
+	}
+	statusText := m.StatusMsg
+	if maxStatusW > 0 && ansi.StringWidth(statusText) > maxStatusW {
+		statusText = ansi.Truncate(statusText, maxStatusW, "…")
+	} else if maxStatusW == 0 {
+		statusText = ""
+	}
+	left := " " + statusStyle.Render(statusText)
+
+	gap := width - ansi.StringWidth(left) - btnW
+	if gap < 0 {
+		gap = 0
+	}
+	barText := left + strings.Repeat(" ", gap) + helpBtn
 	return padAndPaint(barText, width, m.Theme.Fg, m.Theme.Surface)
 }
 
 func (m *Model) headerHintText() string {
 	switch {
+	case m.IsHelpModalOpen:
+		return "[Help]   [↑/↓] Scroll   [PgUp/PgDn] Page   [?/Esc] Close"
 	case m.IsNewReqPromptOpen:
 		if m.NewReqStep == 0 {
 			return "[New Request]   [Enter] Next Step   [Esc] Cancel"
@@ -2654,265 +2668,21 @@ func (m *Model) headerHintText() string {
 	case m.IsSending:
 		return "[Sending...]   [Esc] Cancel Request   [↑/↓] Select   [q] Quit"
 	default:
-		return "[↑/↓] Select   [←/→] Fold   [/] Search   [Space] Send   [1-5] Tabs   [U] Edit URL   [E] Env   [S] Save   [q] Quit"
-	}
-}
-
-func (m *Model) currentShortcuts() []shortcut {
-	list := m.modeShortcuts()
-	inModal := m.IsNewReqPromptOpen || m.IsEnvPromptOpen || m.IsEnvModalOpen || m.IsEditingURL || m.IsEditingContent
-	if m.IsSending && !inModal {
-		cancel := shortcut{Label: "[Esc] Cancel", Action: func(m *Model) tea.Cmd {
-			m.cancelCurrentRequest()
-			return nil
-		}}
-		list = append([]shortcut{cancel}, list...)
-	}
-	if m.SelectedRequest != nil && !m.IsSending && !inModal && m.OAuthPrompt == nil &&
-		bru.EffectiveOAuth2(m.SelectedRequest, m.Coll) != nil {
-		list = append(list, shortcut{Label: "[O] OAuth2 Token", Action: func(m *Model) tea.Cmd {
-			return m.fetchOAuthToken()
-		}})
-	}
-	if m.ActiveRespTab == "cookies" && len(bru.ActiveCookieJar().List()) > 0 && !inModal {
-		list = append(list, shortcut{Label: "[Ctrl+L] Delete All Cookies", Action: func(m *Model) tea.Cmd {
-			bru.ActiveCookieJar().Clear()
-			m.StatusMsg = "All cookies deleted"
-			return nil
-		}})
-	}
-	if m.ActiveRespTab == "console" && len(m.ScriptLogs) > 0 && !inModal {
-		list = append(list, shortcut{Label: "[Ctrl+L] Clear Console", Action: func(m *Model) tea.Cmd {
-			m.ScriptLogs = nil
-			m.RespScroll = 0
-			return nil
-		}})
-	}
-	return list
-}
-
-func (m *Model) modeShortcuts() []shortcut {
-	switch {
-	case m.IsNewReqPromptOpen:
-		list := []shortcut{
-			{Label: "[Enter] Confirm"},
+		var extra []string
+		if m.ActiveRespTab == "console" && len(m.ScriptLogs) > 0 {
+			extra = append(extra, "[Ctrl+L] Clear Console")
 		}
-		if m.NewReqStep == 1 {
-			list = append(list, shortcut{
-				Label: "[←/→] Method",
-				Action: func(m *Model) tea.Cmd {
-					methods := []bru.HttpMethod{bru.MethodGet, bru.MethodPost, bru.MethodPut, bru.MethodPatch, bru.MethodDelete}
-					idx := 0
-					for i, mt := range methods {
-						if mt == m.NewReqMethod {
-							idx = (i + 1) % len(methods)
-							break
-						}
-					}
-					m.NewReqMethod = methods[idx]
-					return nil
-				},
-			})
+		if m.ActiveRespTab == "cookies" && len(bru.ActiveCookieJar().List()) > 0 {
+			extra = append(extra, "[Ctrl+L] Delete All Cookies")
 		}
-		list = append(list, shortcut{
-			Label: "[Esc] Cancel",
-			Action: func(m *Model) tea.Cmd {
-				m.IsNewReqPromptOpen = false
-				m.StatusMsg = "New Request Cancelled"
-				return nil
-			},
-		})
-		return list
-
-	case m.IsEnvPromptOpen:
-		return []shortcut{
-			{Label: "[Enter] Save"},
-			{
-				Label: "[Esc] Cancel",
-				Action: func(m *Model) tea.Cmd {
-					m.IsEnvPromptOpen = false
-					m.EnvPromptAction = ""
-					return nil
-				},
-			},
+		if m.SelectedRequest != nil && bru.EffectiveOAuth2(m.SelectedRequest, m.Coll) != nil {
+			extra = append(extra, "[O] OAuth2 Token")
 		}
-
-	case m.IsEnvModalOpen:
-		list := []shortcut{
-			{
-				Label: "[Tab] Switch Pane",
-				Action: func(m *Model) tea.Cmd {
-					if m.EnvModalFocusPane == "envs" {
-						m.EnvModalFocusPane = "vars"
-					} else {
-						m.EnvModalFocusPane = "envs"
-					}
-					return nil
-				},
-			},
-			{Label: "[↑/↓] Select"},
-			{Label: "[Enter] Activate/Edit"},
-			{Label: "[N] New"},
+		base := "[↑/↓] Select   [←/→] Fold   [/] Search   [Space] Send   [1-5] Tabs   [U] Edit URL   [E] Env   [S] Save   [q] Quit"
+		if len(extra) > 0 {
+			return strings.Join(extra, "   ") + "   " + base
 		}
-		if m.EnvModalFocusPane == "vars" {
-			list = append(list, shortcut{Label: "[D] Delete"})
-		}
-		list = append(list, shortcut{
-			Label: "[Esc] Close",
-			Action: func(m *Model) tea.Cmd {
-				m.IsEnvModalOpen = false
-				m.IsEnvPromptOpen = false
-				return nil
-			},
-		})
-		return list
-
-	case m.IsEditingURL:
-		return []shortcut{
-			{
-				Label: "[Enter] Apply URL",
-				Action: func(m *Model) tea.Cmd {
-					if m.SelectedRequest != nil {
-						m.SelectedRequest.URL = m.URLEditText
-						bru.SyncParamsFromURL(m.SelectedRequest)
-						m.ModifiedRequests[m.SelectedRequest.ID] = true
-						m.StatusMsg = "URL Updated (Press [S] to save)"
-					}
-					m.IsEditingURL = false
-					m.ACCandidates = nil
-					m.ACSelectedIdx = 0
-					return nil
-				},
-			},
-			{
-				Label: "[Esc] Cancel",
-				Action: func(m *Model) tea.Cmd {
-					m.IsEditingURL = false
-					m.ACCandidates = nil
-					m.ACSelectedIdx = 0
-					m.StatusMsg = "URL Edit Cancelled"
-					return nil
-				},
-			},
-			{
-				Label: "[Ctrl+S] Save",
-				Action: func(m *Model) tea.Cmd {
-					m.commitPendingEdits()
-					_ = m.saveCurrentRequest()
-					return nil
-				},
-			},
-			{
-				Label: "[Ctrl+R] Send",
-				Action: func(m *Model) tea.Cmd {
-					return m.sendCurrentRequest()
-				},
-			},
-			{Label: "[Tab] Autocomplete"},
-		}
-
-	case m.IsEditingContent:
-		return []shortcut{
-			{
-				Label: "[Esc] Done Editing",
-				Action: func(m *Model) tea.Cmd {
-					m.saveTabContent()
-					m.IsEditingContent = false
-					m.ACCandidates = nil
-					m.ACSelectedIdx = 0
-					m.StatusMsg = fmt.Sprintf("Edited %s (Press [S] to write to disk)", m.ActiveTab)
-					return nil
-				},
-			},
-			{
-				Label: "[Ctrl+S] Save",
-				Action: func(m *Model) tea.Cmd {
-					m.commitPendingEdits()
-					_ = m.saveCurrentRequest()
-					return nil
-				},
-			},
-			{
-				Label: "[Ctrl+R] Send",
-				Action: func(m *Model) tea.Cmd {
-					return m.sendCurrentRequest()
-				},
-			},
-			{Label: "[Enter] Newline"},
-			{Label: "[Tab] Indent"},
-		}
-
-	default:
-		return []shortcut{
-			{
-				Label: "[Space] Send",
-				Action: func(m *Model) tea.Cmd {
-					return m.sendCurrentRequest()
-				},
-			},
-			{
-				Label: "[U] Edit URL",
-				Action: func(m *Model) tea.Cmd {
-					if m.SelectedRequest != nil {
-						m.IsEditingURL = true
-						m.URLEditText = m.SelectedRequest.URL
-						m.URLCursor = len(m.URLEditText)
-						m.updateAutocomplete()
-					}
-					return nil
-				},
-			},
-			{
-				Label: "[E] Env",
-				Action: func(m *Model) tea.Cmd {
-					m.openEnvironmentModal()
-					return nil
-				},
-			},
-			{
-				Label: "[I] Edit Tab",
-				Action: func(m *Model) tea.Cmd {
-					if m.SelectedRequest != nil {
-						m.startEditingContent()
-					}
-					return nil
-				},
-			},
-			{
-				Label: "[N] New Req",
-				Action: func(m *Model) tea.Cmd {
-					m.openNewRequestPrompt()
-					return nil
-				},
-			},
-			{
-				Label: "[T] Theme",
-				Action: func(m *Model) tea.Cmd {
-					m.cycleTheme()
-					return nil
-				},
-			},
-			{
-				Label: "[M] Method",
-				Action: func(m *Model) tea.Cmd {
-					m.cycleMethod()
-					return nil
-				},
-			},
-			{
-				Label: "[S] Save",
-				Action: func(m *Model) tea.Cmd {
-					_ = m.saveCurrentRequest()
-					return nil
-				},
-			},
-			{
-				Label: "[q] Quit",
-				Action: func(m *Model) tea.Cmd {
-					return tea.Quit
-				},
-			},
-		}
+		return base
 	}
 }
 
@@ -3335,13 +3105,8 @@ func (m Model) renderNewReqModal() string {
 	return modalBoxStyle.Render(strings.Join(lines, "\n"))
 }
 
-func overlayModal(base string, modal string, screenW, screenH int) string {
-	modalLines := strings.Split(modal, "\n")
-
-	modalH := len(modalLines)
-	modalW := ansi.StringWidth(modalLines[0])
-
-	startRow := (screenH - modalH) / 2
+func modalOrigin(screenW, screenH, modalW, modalH int) (startRow, startCol int) {
+	startRow = (screenH - modalH) / 2
 	if screenH >= 12 {
 		availH := screenH - 6 // rows 5 to screenH-2 (between header and status bar)
 		startRow = 5 + (availH-modalH)/2
@@ -3356,10 +3121,19 @@ func overlayModal(base string, modal string, screenW, screenH int) string {
 		startRow = 0
 	}
 
-	startCol := (screenW - modalW) / 2
+	startCol = (screenW - modalW) / 2
 	if startCol < 0 {
 		startCol = 0
 	}
+	return startRow, startCol
+}
+
+func overlayModal(base string, modal string, screenW, screenH int) string {
+	modalLines := strings.Split(modal, "\n")
+
+	modalH := len(modalLines)
+	modalW := ansi.StringWidth(modalLines[0])
+	startRow, startCol := modalOrigin(screenW, screenH, modalW, modalH)
 
 	return overlayAt(base, modal, startRow, startCol, screenW)
 }

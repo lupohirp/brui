@@ -1,6 +1,12 @@
-# brui
+<p align="center">
+  <img src="assets/logo.svg" alt="brui pixel logo" width="144" />
+</p>
 
-Native Go terminal user interface (TUI) for [Bruno](https://www.usebruno.com/) API collections.
+<h1 align="center">brui</h1>
+
+<p align="center">
+  Native Go terminal user interface (TUI) for <a href="https://www.usebruno.com/">Bruno</a> API collections.
+</p>
 
 `brui` reads and writes `.bru` files losslessly, executes pre-request and post-response scripts in an embedded JS runtime, reads and encrypts Bruno-compatible secret variables, manages cookies automatically, and supports OAuth2 flows with automatic browser login (native WebKit window on macOS, Chromium-based browser on Linux).
 

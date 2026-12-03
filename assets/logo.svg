@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 96" width="144" height="96" shape-rendering="crispEdges" role="img" aria-label="brui pixel dog logo">
+  <!-- Row 0 -->
+  <rect x="16" y="0" width="16" height="16" fill="#c97a2b"/>
+  <rect x="32" y="0" width="80" height="16" fill="#f4aa42"/>
+  <rect x="112" y="0" width="16" height="16" fill="#c97a2b"/>
+
+  <!-- Row 1 -->
+  <rect x="0" y="16" width="32" height="16" fill="#c97a2b"/>
+  <rect x="32" y="16" width="80" height="16" fill="#f4aa42"/>
+  <rect x="112" y="16" width="32" height="16" fill="#c97a2b"/>
+
+  <!-- Row 2 (ears + eyes) -->
+  <rect x="0" y="32" width="32" height="16" fill="#c97a2b"/>
+  <rect x="32" y="32" width="16" height="16" fill="#11111b"/>
+  <rect x="48" y="32" width="48" height="16" fill="#f4aa42"/>
+  <rect x="96" y="32" width="16" height="16" fill="#11111b"/>
+  <rect x="112" y="32" width="32" height="16" fill="#c97a2b"/>
+
+  <!-- Row 3 (cheeks + nose) -->
+  <rect x="16" y="48" width="48" height="16" fill="#f4aa42"/>
+  <rect x="64" y="48" width="16" height="16" fill="#11111b"/>
+  <rect x="80" y="48" width="48" height="16" fill="#f4aa42"/>
+
+  <!-- Row 4 (chin + tongue top) -->
+  <rect x="32" y="64" width="32" height="16" fill="#f4aa42"/>
+  <rect x="64" y="64" width="16" height="16" fill="#ea5a47"/>
+  <rect x="80" y="64" width="32" height="16" fill="#f4aa42"/>
+
+  <!-- Row 5 (tongue bottom) -->
+  <rect x="64" y="80" width="16" height="16" fill="#ea5a47"/>
+</svg>

@@ -2152,31 +2152,35 @@ func (m Model) baseView() string {
 	return screen
 }
 
-func (m Model) renderHeader(width, height int) string {
+// renderDogSprite draws the 9x3 Bruno dog mascot using solid cell backgrounds
+// instead of Unicode half-block glyphs (█/▀/▄), avoiding horizontal line-height
+// gaps on macOS terminals.
+func renderDogSprite() (string, string, string) {
 	E := lipgloss.Color("#c97a2b")
 	Y := lipgloss.Color("#f4aa42")
 	K := lipgloss.Color("#11111b")
 	R := lipgloss.Color("#ea5a47")
 
-	dog1 := lipgloss.NewStyle().Foreground(E).Render("▄█") +
-		lipgloss.NewStyle().Foreground(Y).Render("█████") +
-		lipgloss.NewStyle().Foreground(E).Render("█▄")
+	ear := lipgloss.NewStyle().Background(E)
+	face := lipgloss.NewStyle().Background(Y)
+	feat := lipgloss.NewStyle().Foreground(K).Background(Y).Bold(true)
+	tongue := lipgloss.NewStyle().Background(R)
 
-	dog2 := lipgloss.NewStyle().Foreground(E).Render("▀") +
-		lipgloss.NewStyle().Foreground(E).Background(Y).Render("▀") +
-		lipgloss.NewStyle().Foreground(K).Background(Y).Render("▀") +
-		lipgloss.NewStyle().Foreground(Y).Render("█") +
-		lipgloss.NewStyle().Foreground(Y).Background(K).Render("▀") +
-		lipgloss.NewStyle().Foreground(Y).Render("█") +
-		lipgloss.NewStyle().Foreground(K).Background(Y).Render("▀") +
-		lipgloss.NewStyle().Foreground(E).Background(Y).Render("▀") +
-		lipgloss.NewStyle().Foreground(E).Render("▀")
+	dog1 := " " + ear.Render(" ") + face.Render("     ") + ear.Render(" ") + " "
+	dog2 := ear.Render("  ") +
+		feat.Render("●") +
+		face.Render(" ") +
+		feat.Render("▾") +
+		face.Render(" ") +
+		feat.Render("●") +
+		ear.Render("  ")
+	dog3 := "  " + face.Render("  ") + tongue.Render(" ") + face.Render("  ") + "  "
 
-	dog3 := "  " +
-		lipgloss.NewStyle().Foreground(Y).Render("▀▀") +
-		lipgloss.NewStyle().Foreground(R).Render("█") +
-		lipgloss.NewStyle().Foreground(Y).Render("▀▀") +
-		"  "
+	return dog1, dog2, dog3
+}
+
+func (m Model) renderHeader(width, height int) string {
+	dog1, dog2, dog3 := renderDogSprite()
 
 	accent := lipgloss.NewStyle().Foreground(lipgloss.Color(m.Theme.Accent)).Bold(true)
 	subtext := lipgloss.NewStyle().Foreground(lipgloss.Color(m.Theme.Subtext))

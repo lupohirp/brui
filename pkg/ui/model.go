@@ -2152,29 +2152,37 @@ func (m Model) baseView() string {
 	return screen
 }
 
-// renderDogSprite draws the 9x3 Bruno dog mascot using solid cell backgrounds
-// instead of Unicode half-block glyphs (█/▀/▄), avoiding horizontal line-height
-// gaps on macOS terminals.
+// renderDogSprite draws the 9x6 Bruno pixel-art dog across 3 terminal rows.
+// Solid pixels use cell backgrounds (" ") rather than full-block glyphs (█),
+// and half-block transitions orient their background toward the adjacent
+// same-color row so macOS terminals do not show dark horizontal line gaps.
 func renderDogSprite() (string, string, string) {
 	E := lipgloss.Color("#c97a2b")
 	Y := lipgloss.Color("#f4aa42")
 	K := lipgloss.Color("#11111b")
 	R := lipgloss.Color("#ea5a47")
 
-	ear := lipgloss.NewStyle().Background(E)
-	face := lipgloss.NewStyle().Background(Y)
-	feat := lipgloss.NewStyle().Foreground(K).Background(Y).Bold(true)
-	tongue := lipgloss.NewStyle().Background(R)
+	dog1 := lipgloss.NewStyle().Foreground(E).Render("▄") +
+		lipgloss.NewStyle().Background(E).Render(" ") +
+		lipgloss.NewStyle().Background(Y).Render("     ") +
+		lipgloss.NewStyle().Background(E).Render(" ") +
+		lipgloss.NewStyle().Foreground(E).Render("▄")
 
-	dog1 := " " + ear.Render(" ") + face.Render("     ") + ear.Render(" ") + " "
-	dog2 := ear.Render("  ") +
-		feat.Render("●") +
-		face.Render(" ") +
-		feat.Render("▾") +
-		face.Render(" ") +
-		feat.Render("●") +
-		ear.Render("  ")
-	dog3 := "  " + face.Render("  ") + tongue.Render(" ") + face.Render("  ") + "  "
+	dog2 := lipgloss.NewStyle().Foreground(E).Render("▀") +
+		lipgloss.NewStyle().Foreground(Y).Background(E).Render("▄") +
+		lipgloss.NewStyle().Foreground(K).Background(Y).Render("▀") +
+		lipgloss.NewStyle().Background(Y).Render(" ") +
+		lipgloss.NewStyle().Foreground(K).Background(Y).Render("▄") +
+		lipgloss.NewStyle().Background(Y).Render(" ") +
+		lipgloss.NewStyle().Foreground(K).Background(Y).Render("▀") +
+		lipgloss.NewStyle().Foreground(Y).Background(E).Render("▄") +
+		lipgloss.NewStyle().Foreground(E).Render("▀")
+
+	dog3 := "  " +
+		lipgloss.NewStyle().Foreground(Y).Render("▀▀") +
+		lipgloss.NewStyle().Background(R).Render(" ") +
+		lipgloss.NewStyle().Foreground(Y).Render("▀▀") +
+		"  "
 
 	return dog1, dog2, dog3
 }

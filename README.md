@@ -46,11 +46,11 @@ Download the archive for your architecture from the [GitHub Releases](https://gi
 
 ```bash
 # Apple Silicon (M1/M2/M3/M4)
-curl -sL https://github.com/lupohirp/brui/releases/download/v1.0.1/brui_1.0.1_darwin_arm64.tar.gz | tar -xz
+curl -fsSL https://github.com/lupohirp/brui/releases/download/v1.0.3/brui_1.0.3_darwin_arm64.tar.gz | tar -xz
 sudo mv brui /usr/local/bin/
 
 # Intel Mac
-curl -sL https://github.com/lupohirp/brui/releases/download/v1.0.1/brui_1.0.1_darwin_amd64.tar.gz | tar -xz
+curl -fsSL https://github.com/lupohirp/brui/releases/download/v1.0.3/brui_1.0.3_darwin_amd64.tar.gz | tar -xz
 sudo mv brui /usr/local/bin/
 ```
 
@@ -66,12 +66,12 @@ Download the `.deb`, `.rpm`, or `.tar.gz` package from the [GitHub Releases](htt
 
 ```bash
 # Debian / Ubuntu (amd64)
-curl -LO https://github.com/lupohirp/brui/releases/download/v1.0.1/brui_1.0.1_linux_amd64.deb
-sudo apt install ./brui_1.0.1_linux_amd64.deb
+curl -fLO https://github.com/lupohirp/brui/releases/download/v1.0.3/brui_1.0.3_linux_amd64.deb
+sudo apt install ./brui_1.0.3_linux_amd64.deb
 
 # Fedora / RHEL (amd64)
-curl -LO https://github.com/lupohirp/brui/releases/download/v1.0.1/brui_1.0.1_linux_amd64.rpm
-sudo dnf install ./brui_1.0.1_linux_amd64.rpm
+curl -fLO https://github.com/lupohirp/brui/releases/download/v1.0.3/brui_1.0.3_linux_amd64.rpm
+sudo dnf install ./brui_1.0.3_linux_amd64.rpm
 ```
 
 (`arm64` packages and `.tar.gz` archives are also available on the release page.)
@@ -79,7 +79,7 @@ sudo dnf install ./brui_1.0.1_linux_amd64.rpm
 ### From Source (Go)
 
 ```bash
-go install github.com/lupohirp/brui/cmd/brui@v1.0.1
+go install github.com/lupohirp/brui/cmd/brui@v1.0.3
 ```
 
 ## Usage

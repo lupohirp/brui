@@ -14,16 +14,24 @@ import (
 // opens the selected result, Esc restores the previous selection.
 
 type searchState struct {
-	Query   string
-	prevIdx int
-	prevReq *bru.BrunoRequest
+	Query      string
+	prevIdx    int
+	prevReq    *bru.BrunoRequest
+	prevTabIdx int
+	prevResp   *bru.HTTPResponse
 }
 
 func (m *Model) openSearch() {
 	if m.Search != nil {
 		return
 	}
-	m.Search = &searchState{prevIdx: m.SelectedIdx, prevReq: m.SelectedRequest}
+	m.saveActiveTabState()
+	m.Search = &searchState{
+		prevIdx:    m.SelectedIdx,
+		prevReq:    m.SelectedRequest,
+		prevTabIdx: m.ActiveTabIdx,
+		prevResp:   m.LastResponse,
+	}
 	m.StatusMsg = "Search: type to filter   [↑/↓] Select   [Enter] Open   [Esc] Cancel"
 	m.rebuildTree()
 }
@@ -131,7 +139,7 @@ func (m *Model) acceptSearch() {
 	} else {
 		m.ExpandedFolders[picked.Folder.ID] = true
 	}
-	m.rebuildTree()
+	m.rebuildTreeItems()
 	for i, it := range m.VisibleItems {
 		if (picked.Type == "request" && it.Request == picked.Request) || (picked.Type == "folder" && it.Folder == picked.Folder) {
 			m.SelectedIdx = i
@@ -145,9 +153,14 @@ func (m *Model) acceptSearch() {
 func (m *Model) cancelSearch() {
 	st := m.Search
 	m.Search = nil
-	m.rebuildTree()
+	m.rebuildTreeItems()
 	m.SelectedIdx = min(st.prevIdx, max(0, len(m.VisibleItems)-1))
-	m.SelectedRequest = st.prevReq
+	if st.prevTabIdx >= 0 && st.prevTabIdx < len(m.OpenTabs) {
+		m.loadTabState(st.prevTabIdx)
+	} else {
+		m.SelectedRequest = st.prevReq
+		m.LastResponse = st.prevResp
+	}
 	m.syncSidebarOffset()
 	m.StatusMsg = "Ready"
 }

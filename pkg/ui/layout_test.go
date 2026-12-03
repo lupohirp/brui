@@ -217,10 +217,10 @@ func TestMouseInteractions(t *testing.T) {
 		t.Errorf("Expected selected request to be r2, got %v", m.SelectedRequest)
 	}
 
-	// 3. Click on Method badge in Request pane (X: sidebarW+2 = 32, Y: 6)
+	// 3. Click on Method badge in Request pane (X: sidebarW+2 = 32, Y: 7)
 	methodClick := tea.MouseMsg{
 		X:      32,
-		Y:      6,
+		Y:      7,
 		Action: tea.MouseActionPress,
 		Button: tea.MouseButtonLeft,
 	}
@@ -231,10 +231,10 @@ func TestMouseInteractions(t *testing.T) {
 		t.Errorf("Expected method to cycle after clicking method badge")
 	}
 
-	// 4. Click on URL to edit (X: 45, Y: 6)
+	// 4. Click on URL to edit (X: 45, Y: 7)
 	urlClick := tea.MouseMsg{
 		X:      45,
-		Y:      6,
+		Y:      7,
 		Action: tea.MouseActionPress,
 		Button: tea.MouseButtonLeft,
 	}
@@ -244,10 +244,10 @@ func TestMouseInteractions(t *testing.T) {
 		t.Errorf("Expected IsEditingURL to be true after clicking URL")
 	}
 
-	// 5. Click on Tab 3 (Body) (X: sidebarW + 35 = 65, Y: 7)
+	// 5. Click on Tab 3 (Body) (X: sidebarW + 35 = 65, Y: 8)
 	tabClick := tea.MouseMsg{
 		X:      65,
-		Y:      7,
+		Y:      8,
 		Action: tea.MouseActionPress,
 		Button: tea.MouseButtonLeft,
 	}
@@ -878,22 +878,22 @@ func TestRequestPaneWheelScrollingAndProtection(t *testing.T) {
 		t.Errorf("Mouse wheel down must NEVER trigger URL editing")
 	}
 
-	// Scrolling over row 6 (Method / URL row) with wheel must NOT trigger edit or cycle method
-	wheelOverRow6 := tea.MouseMsg{
+	// Scrolling over row 7 (Method / URL row) with wheel must NOT trigger edit or cycle method
+	wheelOverMethodRow := tea.MouseMsg{
 		X:      sidebarW + 5,
-		Y:      6,
+		Y:      7,
 		Button: tea.MouseButtonWheelDown,
 	}
-	newM, _ = m.Update(wheelOverRow6)
+	newM, _ = m.Update(wheelOverMethodRow)
 	m = newM.(Model)
 	if m.ReqScroll != 2 {
-		t.Errorf("Expected ReqScroll=2 after wheel over row 6, got %d", m.ReqScroll)
+		t.Errorf("Expected ReqScroll=2 after wheel over method row, got %d", m.ReqScroll)
 	}
 	if m.IsEditingURL {
-		t.Errorf("Wheel over row 6 must not activate URL editing")
+		t.Errorf("Wheel over method row must not activate URL editing")
 	}
 	if m.SelectedRequest.Method != bru.MethodGet {
-		t.Errorf("Wheel over row 6 must not change method, got %s", m.SelectedRequest.Method)
+		t.Errorf("Wheel over method row must not change method, got %s", m.SelectedRequest.Method)
 	}
 }
 

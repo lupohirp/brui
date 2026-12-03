@@ -44,6 +44,8 @@ var helpLeftSections = []helpSection{
 			{"Esc", "Cancel in-flight request"},
 			{"1 – 5", "Request tabs (Headers..Docs)"},
 			{"Tab", "Response tabs (Body..Cookies)"},
+			{"[ / ], ^PgUp/Dn", "Previous / next open request tab"},
+			{"Ctrl+W / Shift+W", "Close active / other request tabs"},
 			{"PgUp, Ctrl+U", "Scroll response up"},
 			{"PgDn, Ctrl+D", "Scroll response down"},
 			{"Ctrl+L", "Clear Console / delete Cookies"},

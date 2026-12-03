@@ -165,17 +165,26 @@ func TestSidebarClickAfterKeyboardScroll(t *testing.T) {
 	for i := 0; i < 45; i++ {
 		m = press(m, "down")
 	}
-	// Click the first visible tree row: it must be the row drawn there.
-	x, y := cellOf(t, m, "Req ")
-	nm, _ := m.Update(tea.MouseMsg{X: x, Y: y, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
-	m = nm.(Model)
+	// Click the first visible tree row inside the sidebar: it must be the row drawn there.
+	sidebarW, _, _, _, _ := m.layoutDimensions()
+	x, y := -1, -1
 	firstDrawn := ""
-	for _, l := range strings.Split(ansi.Strip(m.baseView()), "\n") {
-		if i := strings.Index(l, "Req "); i >= 0 {
-			firstDrawn = l[i : i+6]
+	for rowIdx, l := range strings.Split(ansi.Strip(m.baseView()), "\n") {
+		if rowIdx < 6 {
+			continue
+		}
+		sidebarPart := ansi.Truncate(l, sidebarW, "")
+		if i := strings.Index(sidebarPart, "Req "); i >= 0 {
+			x, y = ansi.StringWidth(sidebarPart[:i]), rowIdx
+			firstDrawn = sidebarPart[i : i+6]
 			break
 		}
 	}
+	if x < 0 {
+		t.Fatal("no sidebar request row found")
+	}
+	nm, _ := m.Update(tea.MouseMsg{X: x, Y: y, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	m = nm.(Model)
 	if m.SelectedRequest == nil || m.SelectedRequest.Name != firstDrawn {
 		t.Fatalf("clicked %q but selected %v", firstDrawn, m.SelectedRequest)
 	}

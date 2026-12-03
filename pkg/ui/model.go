@@ -117,8 +117,14 @@ type Model struct {
 	IsHelpModalOpen bool
 	HelpScroll      int
 
+	// Open request tabs (tabs.go)
+	OpenTabs     []*RequestTab
+	ActiveTabIdx int
+	TabScroll    int
+
 	// Async request execution
 	IsSending  bool
+	sendingReq *bru.BrunoRequest
 	cancelSend context.CancelFunc
 }
 
@@ -130,6 +136,7 @@ const maxScriptLogs = 500
 type requestDoneMsg struct {
 	result *bru.RunResult
 	label  string // e.g. "GET Get User", used as console separator
+	req    *bru.BrunoRequest
 }
 
 func NewModel(coll *bru.BrunoCollection) Model {
@@ -138,6 +145,7 @@ func NewModel(coll *bru.BrunoCollection) Model {
 		Theme:             theme.Mocha,
 		ActiveTab:         "headers",
 		ActiveRespTab:     "body",
+		ActiveTabIdx:      -1,
 		bodyCache:         &bodyCache{},
 		StatusMsg:         "Ready",
 		ExpandedFolders:   make(map[string]bool),
@@ -158,20 +166,21 @@ func NewModel(coll *bru.BrunoCollection) Model {
 		markExpanded(f)
 	}
 
-	m.rebuildTree()
+	m.rebuildTreeItems()
 	if len(m.VisibleItems) > 0 {
 		for i, it := range m.VisibleItems {
 			if it.Type == "request" {
 				m.SelectedIdx = i
-				m.SelectedRequest = it.Request
+				m.openRequestTab(it.Request)
 				break
 			}
 		}
 	}
+	m.syncSidebarOffset()
 	return m
 }
 
-func (m *Model) rebuildTree() {
+func (m *Model) rebuildTreeItems() {
 	if m.Search != nil && strings.TrimSpace(m.Search.Query) != "" {
 		m.VisibleItems = m.searchTree(m.Search.Query)
 		m.SelectedIdx = min(max(m.SelectedIdx, 0), max(len(m.VisibleItems)-1, 0))
@@ -209,6 +218,10 @@ func (m *Model) rebuildTree() {
 	if m.SelectedIdx < 0 {
 		m.SelectedIdx = 0
 	}
+}
+
+func (m *Model) rebuildTree() {
+	m.rebuildTreeItems()
 	m.selectCurrentItem()
 }
 
@@ -235,8 +248,12 @@ func (m Model) layoutDimensions() (sidebarW, contentW, bodyH, reqH, respH int) {
 		contentW = 20
 	}
 
-	reqH = bodyH * 52 / 100
-	respH = bodyH - reqH
+	paneH := bodyH - tabBarH
+	if paneH < 2 {
+		paneH = 2
+	}
+	reqH = paneH * 52 / 100
+	respH = paneH - reqH
 	return
 }
 
@@ -249,6 +266,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.Width = msg.Width
 		m.Height = msg.Height
+		m.syncTabScroll()
 		return m, nil
 
 	case tea.KeyMsg:
@@ -291,7 +309,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.handleMouse(msg)
 
 	case requestDoneMsg:
-		m.applyRunResult(msg.result, msg.label)
+		m.applyRunResultFor(msg.result, msg.label, msg.req)
 		return m, nil
 
 	case oauthPromptMsg:
@@ -331,11 +349,13 @@ func (m *Model) sendCurrentRequest() tea.Cmd {
 
 	// Scripts run on a copy: req.setHeader/setUrl/... must affect only this
 	// execution, never the request in the editor (which may be saved to disk).
-	req := m.SelectedRequest.Clone()
+	targetReq := m.SelectedRequest
+	req := targetReq.Clone()
 	coll := m.Coll.CloneForExecution()
 	ctx, cancel := context.WithCancel(context.Background())
 	m.cancelSend = cancel
 	m.IsSending = true
+	m.sendingReq = targetReq
 	m.StatusMsg = fmt.Sprintf("Sending %s %s...  [Esc] Cancel", req.Method, req.Name)
 	label := fmt.Sprintf("%s %s", req.Method, req.Name)
 	prompt, listen, done := newPromptChannel(ctx)
@@ -343,7 +363,7 @@ func (m *Model) sendCurrentRequest() tea.Cmd {
 	run := func() tea.Msg {
 		defer cancel()
 		defer done()
-		return requestDoneMsg{result: bru.RunWithScripts(ctx, req, coll, opts), label: label}
+		return requestDoneMsg{result: bru.RunWithScripts(ctx, req, coll, opts), label: label, req: targetReq}
 	}
 	return tea.Batch(run, listen, m.startSpinner(label))
 }
@@ -359,7 +379,12 @@ func (m *Model) cancelCurrentRequest() {
 // applyRunResult merges the outcome of a background run into the model. It
 // runs on the UI goroutine, the only place the live collection is mutated.
 func (m *Model) applyRunResult(r *bru.RunResult, label string) {
+	m.applyRunResultFor(r, label, m.sendingReq)
+}
+
+func (m *Model) applyRunResultFor(r *bru.RunResult, label string, target *bru.BrunoRequest) {
 	m.IsSending = false
+	m.sendingReq = nil
 	m.cancelSend = nil
 	m.OAuthPrompt = nil
 
@@ -399,9 +424,12 @@ func (m *Model) applyRunResult(r *bru.RunResult, label string) {
 	case r.Err != nil:
 		m.StatusMsg = fmt.Sprintf("Error: %v", r.Err)
 	default:
-		m.LastResponse = r.Response
-		m.RespScroll = 0
-		m.StatusMsg = fmt.Sprintf("Done: %s (%dms)", r.Response.StatusText, r.Response.DurationMs)
+		m.applyResponseToRequest(target, r.Response)
+		if target != nil && m.SelectedRequest != target {
+			m.StatusMsg = fmt.Sprintf("Done [%s]: %s (%dms)", target.Name, r.Response.StatusText, r.Response.DurationMs)
+		} else {
+			m.StatusMsg = fmt.Sprintf("Done: %s (%dms)", r.Response.StatusText, r.Response.DurationMs)
+		}
 		if r.AuthNote != "" {
 			m.StatusMsg += "  |  OAuth2: " + r.AuthNote
 		}
@@ -451,8 +479,15 @@ func (m *Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	}
 
 	sidebarW, contentW, bodyH, reqH, respH := m.layoutDimensions()
-	_ = contentW
 	_ = respH
+	reqTop := 5 + tabBarH
+	respTop := reqTop + reqH
+
+	// 0. Request Tab Bar (row 5, cols sidebarW..Width-1)
+	if msg.X >= sidebarW && msg.Y == 5 {
+		m.handleTabBarMouse(msg, msg.X-sidebarW, contentW)
+		return *m, nil
+	}
 
 	// 1. Mouse Wheel Scrolling
 	if msg.Button == tea.MouseButtonWheelUp || msg.Button == tea.MouseButtonWheelDown || msg.Button == tea.MouseButtonWheelLeft || msg.Button == tea.MouseButtonWheelRight {
@@ -488,7 +523,7 @@ func (m *Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		}
 
 		// Over Request Pane
-		if msg.X >= sidebarW && msg.Y >= 5 && msg.Y < 5+reqH {
+		if msg.X >= sidebarW && msg.Y >= reqTop && msg.Y < respTop {
 			if m.IsEditingContent {
 				if msg.Button == tea.MouseButtonWheelUp {
 					if m.ContentScroll > 0 {
@@ -510,7 +545,7 @@ func (m *Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		}
 
 		// Over Response Pane
-		if msg.X >= sidebarW && msg.Y >= 5+reqH && msg.Y < 5+bodyH {
+		if msg.X >= sidebarW && msg.Y >= respTop && msg.Y < 5+bodyH {
 			if msg.Button == tea.MouseButtonWheelUp {
 				if m.RespScroll > 0 {
 					m.RespScroll -= 2
@@ -563,8 +598,6 @@ func (m *Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 						m.ExpandedFolders[it.Folder.ID] = !m.ExpandedFolders[it.Folder.ID]
 						m.rebuildTree()
 					} else {
-						m.IsEditingURL = false
-						m.ACCandidates = nil
 						m.selectCurrentItem()
 					}
 				}
@@ -572,15 +605,15 @@ func (m *Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 			return *m, nil
 		}
 
-		// C. Request Pane (cols sidebarW..Width-1, rows 5..5+reqH-1)
-		if msg.X >= sidebarW && msg.Y >= 5 && msg.Y < 5+reqH {
+		// C. Request Pane (cols sidebarW..Width-1, rows reqTop..respTop-1)
+		if msg.X >= sidebarW && msg.Y >= reqTop && msg.Y < respTop {
 			relX := msg.X - sidebarW - 1
 			if relX < 0 {
 				relX = 0
 			}
 
-			// Row 6: Method badge + URL
-			if msg.Y == 6 && m.SelectedRequest != nil {
+			// First inner row (reqTop+1): Method badge + URL
+			if msg.Y == reqTop+1 && m.SelectedRequest != nil {
 				badgeW := len(m.SelectedRequest.Method) + 4 // e.g. "[ GET ]" -> 7
 				if relX >= 1 && relX <= 1+badgeW {
 					m.cycleMethod()
@@ -603,8 +636,8 @@ func (m *Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 				return *m, nil
 			}
 
-			// Row 7: Request Tabs
-			if msg.Y == 7 {
+			// Second inner row (reqTop+2): Request Tabs
+			if msg.Y == reqTop+2 {
 				m.IsEditingURL = false
 				m.ACCandidates = nil
 				m.ReqScroll = 0
@@ -625,11 +658,11 @@ func (m *Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 				return *m, nil
 			}
 
-			// Rows >= 8: Content area click to edit
-			if msg.Y >= 8 && m.SelectedRequest != nil {
+			// Rows >= reqTop+3: Content area click to edit
+			if msg.Y >= reqTop+3 && m.SelectedRequest != nil {
 				m.IsEditingURL = false
 				m.ACCandidates = nil
-				rowInContent := msg.Y - 9
+				rowInContent := msg.Y - (reqTop + 4)
 				if rowInContent < 0 {
 					rowInContent = 0
 				}
@@ -663,11 +696,11 @@ func (m *Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 			return *m, nil
 		}
 
-		// D. Response Pane (cols sidebarW..Width-1, rows 5+reqH..5+bodyH-1)
-		if msg.X >= sidebarW && msg.Y >= 5+reqH && msg.Y < 5+bodyH {
+		// D. Response Pane (cols sidebarW..Width-1, rows respTop..5+bodyH-1)
+		if msg.X >= sidebarW && msg.Y >= respTop && msg.Y < 5+bodyH {
 			relX := msg.X - sidebarW - 1
-			// Row 5+reqH+1: Response tabs & status
-			if msg.Y == 5+reqH+1 {
+			// Row respTop+1: Response tabs & status
+			if msg.Y == respTop+1 {
 				for _, tr := range m.respTabRanges() {
 					if relX >= tr.start && relX < tr.end {
 						m.setRespTab(tr.id)
@@ -1156,10 +1189,24 @@ func (m *Model) handleNormalKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			if it.Type == "folder" {
 				m.ExpandedFolders[it.Folder.ID] = !m.ExpandedFolders[it.Folder.ID]
 				m.rebuildTree()
+			} else if m.SelectedRequest != it.Request {
+				m.openRequestTab(it.Request)
 			} else {
 				return *m, m.sendCurrentRequest()
 			}
 		}
+
+	case "[", "ctrl+pgup":
+		m.prevTab()
+
+	case "]", "ctrl+pgdown":
+		m.nextTab()
+
+	case "ctrl+w":
+		m.closeActiveTab()
+
+	case "W":
+		m.closeOtherTabs()
 
 	case " ", "space", "ctrl+r", "f5":
 		return *m, m.sendCurrentRequest()
@@ -1269,8 +1316,17 @@ func (m *Model) selectCurrentItem() {
 	if m.SelectedIdx >= 0 && m.SelectedIdx < len(m.VisibleItems) {
 		it := m.VisibleItems[m.SelectedIdx]
 		if it.Type == "request" {
-			m.SelectedRequest = it.Request
-			m.RespScroll = 0
+			if m.Search != nil {
+				m.SelectedRequest = it.Request
+				if idx := m.findTab(it.Request); idx >= 0 {
+					m.LastResponse = m.OpenTabs[idx].LastResponse
+				} else {
+					m.LastResponse = nil
+				}
+				m.RespScroll = 0
+				return
+			}
+			m.openRequestTab(it.Request)
 		}
 	}
 }
@@ -1860,7 +1916,7 @@ func (m *Model) createNewRequest() {
 		targetFolder.Requests = append(targetFolder.Requests, newReq)
 	}
 
-	m.rebuildTree()
+	m.rebuildTreeItems()
 
 	for idx, item := range m.VisibleItems {
 		if item.Type == "request" && item.Request != nil && item.Request.FilePath == fullPath {
@@ -2279,13 +2335,18 @@ func (m Model) renderSidebar(width, height int) string {
 }
 
 func (m Model) renderContent(width, height int) string {
-	reqH := height * 52 / 100
-	respH := height - reqH
+	paneH := height - tabBarH
+	if paneH < 2 {
+		paneH = 2
+	}
+	reqH := paneH * 52 / 100
+	respH := paneH - reqH
 
+	tabBar := m.renderTabBar(width)
 	reqPane := m.renderRequestPane(width, reqH)
 	respPane := m.renderResponsePane(width, respH)
 
-	return lipgloss.JoinVertical(lipgloss.Left, reqPane, respPane)
+	return lipgloss.JoinVertical(lipgloss.Left, tabBar, reqPane, respPane)
 }
 
 func (m Model) renderRequestPane(width, height int) string {
@@ -2524,12 +2585,14 @@ func (m Model) renderResponsePane(width, height int) string {
 
 	var contentLines []string
 	switch {
-	case m.IsSending && m.ActiveRespTab != "console":
+	case m.isSelectedRequestSending() && m.ActiveRespTab != "console":
 		contentLines = m.spinnerLines(innerW, max(innerH-2, 0))
 	case m.ActiveRespTab == "console":
 		contentLines = m.consoleLines()
 	case m.ActiveRespTab == "cookies":
 		contentLines = m.cookieLines(innerW)
+	case m.SelectedRequest == nil && m.LastResponse == nil:
+		contentLines = []string{" No request open. Select a request from the sidebar."}
 	case m.LastResponse == nil:
 		contentLines = []string{" Press [Space] or [Enter] to send the request."}
 	case m.ActiveRespTab == "headers":

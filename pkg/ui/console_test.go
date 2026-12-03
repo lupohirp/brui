@@ -38,7 +38,7 @@ func TestConsoleTab(t *testing.T) {
 			consoleX = sidebarW + 1 + tr.start
 		}
 	}
-	nm, _ := m.Update(tea.MouseMsg{X: consoleX, Y: 5 + reqH + 1, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	nm, _ := m.Update(tea.MouseMsg{X: consoleX, Y: 5 + tabBarH + reqH + 1, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
 	m = nm.(Model)
 	if m.ActiveRespTab != "console" {
 		t.Fatalf("click did not select console, tab=%q", m.ActiveRespTab)

@@ -95,7 +95,7 @@ func TestHoverDoesNotClick(t *testing.T) {
 	_, _, _, reqH, _ := m.layoutDimensions()
 	sidebarW, _, _, _, _ := m.layoutDimensions()
 	for _, tr := range m.respTabRanges() {
-		m = hover(m, sidebarW+1+tr.start, 5+reqH+1)
+		m = hover(m, sidebarW+1+tr.start, 5+tabBarH+reqH+1)
 	}
 	if m.ActiveRespTab != before || m.IsSending || m.IsEditingURL {
 		t.Errorf("motion triggered an action: tab=%s sending=%v editingURL=%v", m.ActiveRespTab, m.IsSending, m.IsEditingURL)

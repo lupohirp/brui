@@ -1,30 +1,79 @@
 # brui
 
-Terminal user interface (TUI) for [Bruno](https://www.usebruno.com/) API collections.
+Native Go terminal user interface (TUI) for [Bruno](https://www.usebruno.com/) API collections.
 
-`brui` reads and writes `.bru` files directly using `@usebruno/lang`, executes pre-request and post-response scripts in a Node.js `vm` context, decrypts local Bruno `secrets.json` stores using `@usebruno/node-machine-id`, and handles OAuth2 token flows (`password`, `client_credentials`, and `authorization_code` with PKCE).
+`brui` reads and writes `.bru` files losslessly, executes pre-request and post-response scripts in an embedded JS runtime, reads and encrypts Bruno-compatible secret variables, manages cookies automatically, and supports OAuth2 flows with automatic browser login (native WebKit window on macOS, Chromium-based browser on Linux).
 
 ## Features
 
-- **Direct `.bru` file support**: Parses and modifies collections, folders, requests, and environments in place via `@usebruno/lang`.
-- **Environment & Secret Management**: Reads plaintext variables from `environments/*.bru` and decrypts secret variables stored in Bruno's local `~/.config/bruno/secrets.json`. Allows viewing, editing, and persisting variables back to disk.
-- **Authentication Manager**: Configure `inherit`, `none`, `bearer`, `basic`, or `oauth2` per request and save changes directly to the `.bru` file.
-- **OAuth2 Support**:
-  - `password` grant (Resource Owner Password Credentials)
-  - `client_credentials` grant
-  - `authorization_code` grant with PKCE (`S256`) and local loopback listener (`http://127.0.0.1:3000/callback`)
-- **Scripting Runtime**: Runs `script:pre-request`, `script:post-response`, and `tests` blocks with support for `bru.getEnvVar`, `bru.setEnvVar`, `bru.getVar`, `bru.setVar`, `await bru.runRequest`, `req`, `res`, and `expect`.
-- **Keyboard & Mouse Navigation**: Full mouse click/scroll support alongside keyboard shortcuts.
-- **Themes**: Catppuccin (Mocha, Macchiato, Frappe, Latte), Tokyo Night, and Dracula.
+- **Direct lossless `.bru` file support**: Opens and edits Bruno collections, folders, requests, parameters, headers, bodies, and environments directly on disk.
+- **Multi-Request Tabs**: Open multiple requests simultaneously in a top tab bar, each preserving its own response, active inner tabs, scroll offsets, modified indicator (`*`), and background in-flight spinner.
+- **Explorer Search & Navigation**: Live fuzzy filtering by name, folder, method, and URL (`/`, `Ctrl+F`), plus arrow-key folder folding (`←` / `→`).
+- **Environment & Secret Management**: Plaintext variables from `environments/*.bru`, `.env` (`{{process.env.NAME}}`), and encrypted secret variables compatible with Bruno's `secrets.json`, plus live hover tooltips over `{{variables}}` and inline `{{` autocomplete.
+- **OAuth2 Support**: `password`, `client_credentials`, and `authorization_code` (with PKCE `S256`) with automatic login (native WebKit window on macOS, Chromium on Linux) and persistent token caching.
+- **Scripting & Console**: Runs `script:pre-request`, `script:post-response`, and `tests` off the UI thread with cancellation (`Esc`), `bru.runRequest`, runtime variables, and a dedicated **Console** response tab.
+- **Pretty JSON & Automatic Cookies**: Syntax-highlighted pretty JSON responses with line numbers, plus an encrypted persistent cookie jar with a dedicated **Cookies** tab.
+- **Keyboard & Mouse Navigation**: Full mouse click, hover, middle-click, and wheel scroll support alongside vim-friendly keyboard shortcuts and a built-in shortcuts help modal (`?` / `F1`).
+- **Themes**: Catppuccin (Mocha, Macchiato, Frappé, Latte), Tokyo Night, and Dracula, persisted automatically across sessions.
 
 ## Installation
 
+### macOS
+
+#### Homebrew (recommended)
+
+Builds from source via Go so macOS Gatekeeper does not quarantine the binary:
+
 ```bash
-git clone https://github.com/lupohirp/brui.git
-cd brui
-npm install
-npm run build
-npm link
+brew install lupohirp/tap/brui
+```
+
+To upgrade later:
+
+```bash
+brew update && brew upgrade brui
+```
+
+#### Pre-built tarball
+
+Download the archive for your architecture from the [GitHub Releases](https://github.com/lupohirp/brui/releases/latest) page:
+
+```bash
+# Apple Silicon (M1/M2/M3/M4)
+curl -sL https://github.com/lupohirp/brui/releases/download/v1.0.0/brui_1.0.0_darwin_arm64.tar.gz | tar -xz
+sudo mv brui /usr/local/bin/
+
+# Intel Mac
+curl -sL https://github.com/lupohirp/brui/releases/download/v1.0.0/brui_1.0.0_darwin_amd64.tar.gz | tar -xz
+sudo mv brui /usr/local/bin/
+```
+
+If macOS blocks the downloaded tarball binary on first launch, remove the quarantine attribute:
+
+```bash
+xattr -d com.apple.quarantine /usr/local/bin/brui
+```
+
+### Linux
+
+Download the `.deb`, `.rpm`, or `.tar.gz` package from the [GitHub Releases](https://github.com/lupohirp/brui/releases/latest) page:
+
+```bash
+# Debian / Ubuntu (amd64)
+curl -LO https://github.com/lupohirp/brui/releases/download/v1.0.0/brui_1.0.0_linux_amd64.deb
+sudo apt install ./brui_1.0.0_linux_amd64.deb
+
+# Fedora / RHEL (amd64)
+curl -LO https://github.com/lupohirp/brui/releases/download/v1.0.0/brui_1.0.0_linux_amd64.rpm
+sudo dnf install ./brui_1.0.0_linux_amd64.rpm
+```
+
+(`arm64` packages and `.tar.gz` archives are also available on the release page.)
+
+### From Source (Go)
+
+```bash
+go install github.com/lupohirp/brui/cmd/brui@v1.0.0
 ```
 
 ## Usage
@@ -33,50 +82,63 @@ npm link
 # Open a Bruno collection directory (defaults to current directory)
 brui /path/to/collection
 
-# Pre-select an environment
-brui /path/to/collection --env SIT
+# Skip TLS certificate verification (e.g. local self-signed certs)
+brui -k /path/to/collection
 
-# Select a theme
-brui /path/to/collection --theme "Catppuccin Mocha"
-
-# List available themes
-brui --list-themes
+# Print version / help
+brui --version
+brui --help
 ```
+
+### Environment Variables
+
+| Variable | Description |
+| :--- | :--- |
+| `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY` | Proxy settings for outgoing HTTP requests |
+| `SSL_CERT_FILE` | Extra CA bundle to trust |
+| `BRUI_COLOR=256\|16` | Force a reduced terminal color palette (defaults to 24-bit TrueColor) |
+| `BRUI_CONFIG` | Custom config path (default `~/.config/brui/config.json`) |
+| `BRUI_CHROME` | Custom Chromium browser path for Linux OAuth2 login |
+| `BRUI_BRUNO_SECRETS` | Custom path to Bruno's `secrets.json` |
 
 ## Keybindings
 
+Press `?` or `F1` (or click `[?] Help` in the bottom bar) inside `brui` at any time to view all shortcuts.
+
 | Key | Action |
 | :--- | :--- |
-| `Space` / `Enter` | Send selected request (or toggle folder in sidebar) |
-| `C` | Open collection switcher |
-| `E` | Open environment and variables manager |
-| `A` | Open authentication manager for current request |
-| `O` | Acquire or renew OAuth2 access token |
-| `M` | Cycle authentication mode (when on Auth tab) |
-| `S` | Save authentication settings to `.bru` file |
+| `↑/↓`, `k/j` | Move selection in sidebar |
+| `→/←`, `l/h` | Expand / collapse folder or jump to parent |
+| `/`, `Ctrl+F` | Search requests (name, folder, method, URL) |
+| `Space`, `Enter`, `Ctrl+R`, `F5` | Send selected request (or toggle folder / reopen closed tab) |
+| `Esc` | Cancel in-flight request |
+| `[` / `]`, `Ctrl+PgUp` / `Ctrl+PgDn` | Switch previous / next open request tab |
+| `Ctrl+W` / `Shift+W` | Close active request tab / close other tabs |
+| `1` – `5` | Switch request sub-tab (`Headers`, `Params`, `Body`, `Auth`, `Docs`) |
+| `Tab` | Cycle response tab (`Body`, `Headers`, `Console`, `Cookies`) |
+| `U` / `I` | Edit URL (with `{{` autocomplete) / Edit active request sub-tab |
+| `M` | Cycle HTTP method (`GET`..`DELETE`) |
+| `S` / `Ctrl+S` | Save current request to `.bru` file |
+| `N` / `Ctrl+N` | Create new request |
+| `E` | Open Environment & Variables / Secrets manager |
+| `O` | Fetch or refresh OAuth2 access token |
+| `Ctrl+L` | Clear Console / delete all Cookies |
+| `PgUp` / `PgDn`, `Ctrl+U` / `Ctrl+D` | Scroll response pane |
 | `T` | Cycle color theme |
-| `1` - `7` | Switch request tab (`Headers`, `Params`, `Body`, `Auth`, `Pre-Script`, `Post-Script`, `Docs`) |
-| `Tab` | Cycle focus between sidebar, request pane, and response pane |
-| `q` / `Ctrl+C` | Exit |
+| `?`, `F1` | Open keyboard shortcuts help modal |
+| `q`, `Ctrl+C` | Quit |
 
 ## Project Structure
 
 ```text
-src/
-├── core/
-│   ├── http-client.ts     # HTTP request execution and timing
-│   ├── interpolation.ts   # {{variable}} resolution across runtime, env, and process.env
-│   ├── oauth2.ts          # OAuth2 password, client_credentials, and PKCE loopback flows
-│   ├── parser.ts          # .bru collection/environment parser and Bruno secrets.json decryption
-│   └── script-runner.ts   # Node.js VM sandbox for pre/post scripts and bru.runRequest
-├── themes/
-│   └── index.ts           # Color palettes
-├── ui/
-│   ├── app.ts             # Main TUI layout and event handling
-│   ├── auth-manager.ts    # Interactive authentication configuration modal
-│   └── env-manager.ts     # Environment selector and variable editor modal
-├── types.ts               # TypeScript interfaces
-└── index.ts               # CLI entry point
+cmd/brui/               # CLI entry point and flags
+pkg/
+├── bru/                # .bru parser/serializer, HTTP client, JS scripts, OAuth2, secrets, cookies
+├── config/             # Persistent user config (~/.config/brui/config.json)
+├── theme/              # Catppuccin, Tokyo Night, and Dracula palettes
+├── ui/                 # Bubble Tea TUI (explorer, request tabs, editor, modals, hover, help)
+└── weblogin/           # Automatic OAuth2 login window (native macOS WebKit / Linux Chromium)
+packaging/homebrew/     # Homebrew formula template
 ```
 
 ## License

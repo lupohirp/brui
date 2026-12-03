@@ -2202,7 +2202,7 @@ func (m Model) renderHeader(width, height int) string {
 	}
 
 	innerW := width - 2
-	l1 := padAndPaint(fmt.Sprintf(" %s  %s %s", dog1, accent.Render("BRUI"), subtext.Render("- Bruno Terminal Client (Go Native)")), innerW, m.Theme.Fg, m.Theme.Bg)
+	l1 := padAndPaint(fmt.Sprintf(" %s  %s %s", dog1, accent.Render("BRUI"), subtext.Render("- Bruno Terminal Client")), innerW, m.Theme.Fg, m.Theme.Bg)
 	l2 := padAndPaint(fmt.Sprintf(" %s  %s %s   %s %s", dog2, subtext.Render("Collection [C]:"), putStyle.Render("["+m.Coll.Name+"]"), subtext.Render("Env [E]:"), optStyle.Render("["+envName+"]")), innerW, m.Theme.Fg, m.Theme.Bg)
 	l3 := padAndPaint(fmt.Sprintf(" %s  %s", dog3, hintStyle.Render(m.headerHintText())), innerW, m.Theme.Fg, m.Theme.Bg)
 

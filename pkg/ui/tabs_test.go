@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -45,12 +46,64 @@ func tabsTestModel(n int) Model {
 	return m
 }
 
-func TestRequestTabsOpenDeduplicateAndPreserveState(t *testing.T) {
+func TestRequestTabsPreviewVsEnterAndDoubleClick(t *testing.T) {
 	m := tabsTestModel(3)
-
 	if len(m.OpenTabs) != 1 || m.ActiveTabIdx != 0 || m.SelectedRequest.ID != "req-1" {
 		t.Fatalf("initial tab state wrong: len=%d active=%d req=%v", len(m.OpenTabs), m.ActiveTabIdx, m.SelectedRequest)
 	}
+
+	// Arrow down previews req-2 WITHOUT opening a new tab.
+	m = press(m, "down")
+	if len(m.OpenTabs) != 1 || m.ActiveTabIdx != -1 || m.SelectedRequest.ID != "req-2" {
+		t.Fatalf("down should only preview req-2: len=%d active=%d req=%v", len(m.OpenTabs), m.ActiveTabIdx, m.SelectedRequest)
+	}
+
+	// Ctrl+W while previewing must not close req-1's tab.
+	nm, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlW})
+	m = nm.(Model)
+	if len(m.OpenTabs) != 1 {
+		t.Fatalf("ctrl+w in preview mode should not close unrelated tab: len=%d", len(m.OpenTabs))
+	}
+
+	// Changing sub-tab during preview and pressing Enter carries it into the opened tab.
+	m.ActiveTab = "params"
+	m = press(m, "enter")
+	if len(m.OpenTabs) != 2 || m.ActiveTabIdx != 1 || m.SelectedRequest.ID != "req-2" || m.ActiveTab != "params" {
+		t.Fatalf("enter should open req-2 tab keeping sub-tab: len=%d active=%d req=%v tab=%s",
+			len(m.OpenTabs), m.ActiveTabIdx, m.SelectedRequest, m.ActiveTab)
+	}
+	if m.IsSending {
+		t.Fatal("first enter on unopened request should open its tab, not send it")
+	}
+
+	// Single click on req-3 in sidebar (row 6+2=8) only previews it.
+	clickReq3 := tea.MouseMsg{X: 5, Y: 8, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft}
+	nm, _ = m.Update(clickReq3)
+	m = nm.(Model)
+	if len(m.OpenTabs) != 2 || m.ActiveTabIdx != -1 || m.SelectedRequest.ID != "req-3" {
+		t.Fatalf("single click should preview req-3 without opening tab: len=%d active=%d req=%v",
+			len(m.OpenTabs), m.ActiveTabIdx, m.SelectedRequest)
+	}
+
+	// A slow second click (> doubleClickWindow) still only previews.
+	m.lastSidebarClickTime = time.Now().Add(-2 * doubleClickWindow)
+	nm, _ = m.Update(clickReq3)
+	m = nm.(Model)
+	if len(m.OpenTabs) != 2 {
+		t.Fatalf("slow second click should not open tab: len=%d", len(m.OpenTabs))
+	}
+
+	// Immediate second click (double-click) opens req-3 as tab 2.
+	nm, _ = m.Update(clickReq3)
+	m = nm.(Model)
+	if len(m.OpenTabs) != 3 || m.ActiveTabIdx != 2 || m.SelectedRequest.ID != "req-3" {
+		t.Fatalf("double-click should open req-3 tab: len=%d active=%d req=%v",
+			len(m.OpenTabs), m.ActiveTabIdx, m.SelectedRequest)
+	}
+}
+
+func TestRequestTabsOpenDeduplicateAndPreserveState(t *testing.T) {
+	m := tabsTestModel(3)
 
 	// Customize state on Request 1.
 	m.ActiveTab = "body"
@@ -59,10 +112,10 @@ func TestRequestTabsOpenDeduplicateAndPreserveState(t *testing.T) {
 	m.ReqScroll = 3
 	m.RespScroll = 5
 
-	// Move down to Request 2: opens second tab with clean defaults.
-	m = press(m, "down")
+	// Move down and press Enter to open Request 2 as second tab.
+	m = press(m, "down", "enter")
 	if len(m.OpenTabs) != 2 || m.ActiveTabIdx != 1 || m.SelectedRequest.ID != "req-2" {
-		t.Fatalf("after down: len=%d active=%d req=%v", len(m.OpenTabs), m.ActiveTabIdx, m.SelectedRequest)
+		t.Fatalf("after down+enter: len=%d active=%d req=%v", len(m.OpenTabs), m.ActiveTabIdx, m.SelectedRequest)
 	}
 	if m.ActiveTab != "headers" || m.ActiveRespTab != "body" || m.LastResponse != nil || m.ReqScroll != 0 || m.RespScroll != 0 {
 		t.Fatalf("new tab should have clean state: tab=%s respTab=%s resp=%v scrolls=%d,%d",
@@ -75,7 +128,7 @@ func TestRequestTabsOpenDeduplicateAndPreserveState(t *testing.T) {
 	m.ReqScroll = 1
 	m.RespScroll = 2
 
-	// Move back up to Request 1: reuses existing tab 0 without duplicating.
+	// Move back up to Request 1: activates existing tab 0 without duplicating.
 	m = press(m, "up")
 	if len(m.OpenTabs) != 2 || m.ActiveTabIdx != 0 || m.SelectedRequest.ID != "req-1" {
 		t.Fatalf("revisiting req-1 should reuse tab: len=%d active=%d req=%v", len(m.OpenTabs), m.ActiveTabIdx, m.SelectedRequest)
@@ -95,17 +148,27 @@ func TestRequestTabsOpenDeduplicateAndPreserveState(t *testing.T) {
 		t.Errorf("switching tab should sync sidebar SelectedIdx to 1, got %d", m.SelectedIdx)
 	}
 
-	// Ctrl+PgUp wraps back to req-1.
+	// Preview req-3 (not open), then ']' jumps back to open tabs cleanly.
+	m = press(m, "down")
+	if m.ActiveTabIdx != -1 {
+		t.Fatalf("expected preview mode ActiveTabIdx=-1, got %d", m.ActiveTabIdx)
+	}
+	m = press(m, "]")
+	if m.ActiveTabIdx != 0 || m.SelectedRequest.ID != "req-1" {
+		t.Fatalf("']' from preview should jump to tab 0, got active=%d req=%v", m.ActiveTabIdx, m.SelectedRequest)
+	}
+
+	// Ctrl+PgUp wraps back to req-2.
 	nm, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlPgUp})
 	m = nm.(Model)
-	if m.ActiveTabIdx != 0 || m.SelectedRequest.ID != "req-1" {
-		t.Fatalf("ctrl+pgup did not switch to req-1: active=%d", m.ActiveTabIdx)
+	if m.ActiveTabIdx != 1 || m.SelectedRequest.ID != "req-2" {
+		t.Fatalf("ctrl+pgup did not switch to req-2: active=%d", m.ActiveTabIdx)
 	}
 }
 
 func TestRequestTabsCloseAndEmptyState(t *testing.T) {
 	m := tabsTestModel(3)
-	m = press(m, "down", "down") // open req-1, req-2, req-3; active=2
+	m = press(m, "down", "enter", "down", "enter") // open req-1, req-2, req-3; active=2
 	if len(m.OpenTabs) != 3 || m.ActiveTabIdx != 2 {
 		t.Fatalf("expected 3 tabs active=2, got len=%d active=%d", len(m.OpenTabs), m.ActiveTabIdx)
 	}
@@ -146,7 +209,7 @@ func TestRequestTabsCloseAndEmptyState(t *testing.T) {
 
 func TestRequestTabsMouseClickCloseAndWheel(t *testing.T) {
 	m := tabsTestModel(3)
-	m = press(m, "down", "down") // tabs: req-1 (0), req-2 (1), req-3 (2 active)
+	m = press(m, "down", "enter", "down", "enter") // tabs: req-1 (0), req-2 (1), req-3 (2 active)
 
 	sidebarW, contentW, _, _, _ := m.layoutDimensions()
 	g := m.computeTabBarGeom(contentW)
@@ -214,7 +277,7 @@ func TestRequestTabsBackgroundSendRoutesResponseToOriginTab(t *testing.T) {
 
 	m := tabsTestModel(2)
 	m.Coll.Requests[0].URL = srv.URL
-	m = press(m, "down") // open req-2 as tab 1
+	m = press(m, "down", "enter") // open req-2 as tab 1
 	m.LastResponse = &bru.HTTPResponse{Status: 202, StatusText: "202 Accepted", Body: "existing-req-2"}
 	m = press(m, "[") // back to req-1 (tab 0)
 
@@ -261,7 +324,7 @@ func TestRequestTabsBackgroundSendRoutesResponseToOriginTab(t *testing.T) {
 func TestRequestTabsOverflowAndStrictDimensions(t *testing.T) {
 	m := tabsTestModel(15)
 	for i := 0; i < 14; i++ {
-		m = press(m, "down")
+		m = press(m, "down", "enter")
 	}
 	if len(m.OpenTabs) != 15 || m.ActiveTabIdx != 14 {
 		t.Fatalf("expected 15 tabs active=14, got len=%d active=%d", len(m.OpenTabs), m.ActiveTabIdx)
@@ -336,8 +399,8 @@ func TestRequestTabsSearchDoesNotSpamTabs(t *testing.T) {
 
 func TestRequestTabsSwitchCommitsInlineURLEdit(t *testing.T) {
 	m := tabsTestModel(2)
-	m = press(m, "down") // open req-2
-	m = press(m, "[")    // back to req-1
+	m = press(m, "down", "enter") // open req-2
+	m = press(m, "[")             // back to req-1
 
 	// Start editing URL on req-1 and append "/edited".
 	m = press(m, "u")

@@ -123,9 +123,11 @@ type Model struct {
 	OnCollectionOpen  func(path string) error
 
 	// Open request tabs (tabs.go)
-	OpenTabs     []*RequestTab
-	ActiveTabIdx int
-	TabScroll    int
+	OpenTabs             []*RequestTab
+	ActiveTabIdx         int
+	TabScroll            int
+	lastSidebarClickIdx  int
+	lastSidebarClickTime time.Time
 
 	// Async request execution
 	IsSending  bool
@@ -134,7 +136,10 @@ type Model struct {
 }
 
 // maxScriptLogs caps the retained script console output.
-const maxScriptLogs = 500
+const (
+	maxScriptLogs     = 500
+	doubleClickWindow = 450 * time.Millisecond
+)
 
 // requestDoneMsg is delivered when a background request (scripts + HTTP)
 // completes.
@@ -354,6 +359,9 @@ func (m *Model) sendCurrentRequest() tea.Cmd {
 		return nil
 	}
 	m.commitPendingEdits()
+	if m.findTab(m.SelectedRequest) < 0 {
+		m.openRequestTab(m.SelectedRequest)
+	}
 
 	// Scripts run on a copy: req.setHeader/setUrl/... must affect only this
 	// execution, never the request in the editor (which may be saved to disk).
@@ -607,10 +615,22 @@ func (m *Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 						return *m, nil
 					}
 					if it.Type == "folder" {
+						m.lastSidebarClickTime = time.Time{}
 						m.ExpandedFolders[it.Folder.ID] = !m.ExpandedFolders[it.Folder.ID]
 						m.rebuildTree()
 					} else {
-						m.selectCurrentItem()
+						now := time.Now()
+						isDoubleClick := m.lastSidebarClickIdx == targetIdx &&
+							!m.lastSidebarClickTime.IsZero() &&
+							now.Sub(m.lastSidebarClickTime) <= doubleClickWindow
+						if isDoubleClick {
+							m.lastSidebarClickTime = time.Time{}
+							m.openRequestTab(it.Request)
+						} else {
+							m.lastSidebarClickIdx = targetIdx
+							m.lastSidebarClickTime = now
+							m.selectCurrentItem()
+						}
 					}
 				}
 			}
@@ -751,6 +771,9 @@ func (m *Model) handleURLEditKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case tea.KeyCtrlS:
 		m.commitPendingEdits()
+		if m.findTab(m.SelectedRequest) < 0 {
+			m.openRequestTab(m.SelectedRequest)
+		}
 		_ = m.saveCurrentRequest()
 		return *m, nil
 
@@ -1201,7 +1224,7 @@ func (m *Model) handleNormalKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			if it.Type == "folder" {
 				m.ExpandedFolders[it.Folder.ID] = !m.ExpandedFolders[it.Folder.ID]
 				m.rebuildTree()
-			} else if m.SelectedRequest != it.Request {
+			} else if m.findTab(it.Request) < 0 || m.SelectedRequest != it.Request {
 				m.openRequestTab(it.Request)
 			} else {
 				return *m, m.sendCurrentRequest()
@@ -1331,17 +1354,7 @@ func (m *Model) selectCurrentItem() {
 	if m.SelectedIdx >= 0 && m.SelectedIdx < len(m.VisibleItems) {
 		it := m.VisibleItems[m.SelectedIdx]
 		if it.Type == "request" {
-			if m.Search != nil {
-				m.SelectedRequest = it.Request
-				if idx := m.findTab(it.Request); idx >= 0 {
-					m.LastResponse = m.OpenTabs[idx].LastResponse
-				} else {
-					m.LastResponse = nil
-				}
-				m.RespScroll = 0
-				return
-			}
-			m.openRequestTab(it.Request)
+			m.previewRequest(it.Request)
 		}
 	}
 }
@@ -1936,7 +1949,8 @@ func (m *Model) createNewRequest() {
 	for idx, item := range m.VisibleItems {
 		if item.Type == "request" && item.Request != nil && item.Request.FilePath == fullPath {
 			m.SelectedIdx = idx
-			m.selectCurrentItem()
+			m.openRequestTab(item.Request)
+			m.syncSidebarOffset()
 			break
 		}
 	}

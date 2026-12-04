@@ -115,8 +115,42 @@ func (m *Model) loadTabState(idx int) {
 }
 
 // openRequestTab opens req in a tab (or activates its existing tab), saving
-// any state on the previously active tab.
+// any state on the previously active tab. If req was already being previewed,
+// its current sub-tabs and scroll offsets are carried into the new tab.
 func (m *Model) openRequestTab(req *bru.BrunoRequest) {
+	if req == nil {
+		return
+	}
+	wasPreviewing := m.SelectedRequest == req && m.findTab(req) < 0
+	if m.SelectedRequest != nil && m.SelectedRequest != req {
+		m.commitPendingEdits()
+	}
+	m.saveActiveTabState()
+
+	if idx := m.findTab(req); idx >= 0 {
+		m.loadTabState(idx)
+		return
+	}
+
+	tab := newRequestTab(req)
+	if wasPreviewing {
+		if m.ActiveTab != "" {
+			tab.ActiveTab = m.ActiveTab
+		}
+		if m.ActiveRespTab != "" {
+			tab.ActiveRespTab = m.ActiveRespTab
+		}
+		tab.LastResponse = m.LastResponse
+		tab.ReqScroll = m.ReqScroll
+		tab.RespScroll = m.RespScroll
+	}
+	m.OpenTabs = append(m.OpenTabs, tab)
+	m.loadTabState(len(m.OpenTabs) - 1)
+}
+
+// previewRequest displays req in the request/response panes without opening a
+// new tab. If req already has an open tab, that existing tab is activated.
+func (m *Model) previewRequest(req *bru.BrunoRequest) {
 	if req == nil {
 		return
 	}
@@ -130,8 +164,13 @@ func (m *Model) openRequestTab(req *bru.BrunoRequest) {
 		return
 	}
 
-	m.OpenTabs = append(m.OpenTabs, newRequestTab(req))
-	m.loadTabState(len(m.OpenTabs) - 1)
+	m.ActiveTabIdx = -1
+	m.SelectedRequest = req
+	m.ActiveTab = "headers"
+	m.ActiveRespTab = "body"
+	m.LastResponse = nil
+	m.ReqScroll = 0
+	m.RespScroll = 0
 }
 
 // switchToTab activates the tab at idx and keeps the sidebar selection in sync.
@@ -151,7 +190,14 @@ func (m *Model) switchToTab(idx int) {
 
 // nextTab cycles forward through open request tabs.
 func (m *Model) nextTab() {
-	if len(m.OpenTabs) <= 1 {
+	if len(m.OpenTabs) == 0 {
+		return
+	}
+	if m.ActiveTabIdx < 0 {
+		m.switchToTab(0)
+		return
+	}
+	if len(m.OpenTabs) == 1 {
 		return
 	}
 	next := (m.ActiveTabIdx + 1) % len(m.OpenTabs)
@@ -160,7 +206,14 @@ func (m *Model) nextTab() {
 
 // prevTab cycles backward through open request tabs.
 func (m *Model) prevTab() {
-	if len(m.OpenTabs) <= 1 {
+	if len(m.OpenTabs) == 0 {
+		return
+	}
+	if m.ActiveTabIdx < 0 {
+		m.switchToTab(len(m.OpenTabs) - 1)
+		return
+	}
+	if len(m.OpenTabs) == 1 {
 		return
 	}
 	prev := (m.ActiveTabIdx - 1 + len(m.OpenTabs)) % len(m.OpenTabs)

@@ -146,7 +146,12 @@ func (m *Model) acceptSearch() {
 			break
 		}
 	}
-	m.selectCurrentItem()
+	if picked.Type == "request" {
+		m.openRequestTab(picked.Request)
+		m.syncSidebarOffset()
+	} else {
+		m.selectCurrentItem()
+	}
 	m.StatusMsg = "Ready"
 }
 

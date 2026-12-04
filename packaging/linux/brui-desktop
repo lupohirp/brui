@@ -1,0 +1,45 @@
+#!/bin/sh
+# Launch brui as its own standalone desktop application window with custom
+# WMClass / Wayland app_id ("brui"), separate from the system terminal app.
+
+set -eu
+
+BRUI_BIN="${BRUI_BIN:-brui}"
+
+if [ "$#" -gt 0 ]; then
+  set -- "$BRUI_BIN" "$@"
+else
+  set -- "$BRUI_BIN" --pick
+fi
+
+# Prefer standalone terminals that support custom WMClass / app_id so the
+# window binds to brui's own desktop icon (StartupWMClass=brui).
+if command -v alacritty >/dev/null 2>&1; then
+  exec alacritty \
+    --class brui,brui \
+    --title "brui" \
+    -o 'window.dimensions.columns=140' \
+    -o 'window.dimensions.lines=40' \
+    -o 'window.padding.x=0' \
+    -o 'window.padding.y=0' \
+    -o 'colors.primary.background="#1e1e2e"' \
+    -e "$@"
+elif command -v kitty >/dev/null 2>&1; then
+  exec kitty --class brui --name brui --title "brui" "$@"
+elif command -v ghostty >/dev/null 2>&1; then
+  exec ghostty --class=brui --title=brui -e "$@"
+elif command -v wezterm >/dev/null 2>&1; then
+  exec wezterm start --class brui -- "$@"
+elif command -v foot >/dev/null 2>&1; then
+  exec foot --app-id=brui --title=brui "$@"
+elif command -v xfce4-terminal >/dev/null 2>&1; then
+  exec xfce4-terminal --title="brui" --hide-menubar --hide-toolbar -x "$@"
+elif command -v konsole >/dev/null 2>&1; then
+  exec konsole --title "brui" -e "$@"
+elif command -v gnome-terminal >/dev/null 2>&1; then
+  exec gnome-terminal --class=brui --title="brui" -- "$@"
+elif command -v x-terminal-emulator >/dev/null 2>&1; then
+  exec x-terminal-emulator -e "$@"
+else
+  exec "$@"
+fi

@@ -34,6 +34,7 @@ var helpLeftSections = []helpSection{
 			{"←, h", "Collapse or jump to parent"},
 			{"Enter", "Toggle folder or send request"},
 			{"/, Ctrl+F", "Search (name, folder, URL)"},
+			{"C", "Open / switch collection"},
 			{"N, Ctrl+N", "Create new request"},
 		},
 	},

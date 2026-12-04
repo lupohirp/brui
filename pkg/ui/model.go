@@ -117,6 +117,11 @@ type Model struct {
 	IsHelpModalOpen bool
 	HelpScroll      int
 
+	// Collection Picker / Switcher (collections.go)
+	CollectionPicker  *collectionPickerState
+	RecentCollections []string
+	OnCollectionOpen  func(path string) error
+
 	// Open request tabs (tabs.go)
 	OpenTabs     []*RequestTab
 	ActiveTabIdx int
@@ -273,6 +278,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.Hover = nil
 		if m.IsHelpModalOpen {
 			return m.handleHelpModalKeys(msg)
+		}
+		if m.CollectionPicker != nil {
+			return m.handleCollectionPickerKeys(msg)
 		}
 		if m.OAuthPrompt != nil {
 			return m.handleOAuthPromptKeys(msg)
@@ -474,6 +482,10 @@ func (m *Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		return *m, nil
 	}
 
+	if m.CollectionPicker != nil {
+		return m.handleCollectionPickerMouse(msg)
+	}
+
 	if m.IsEnvModalOpen {
 		return m.handleEnvModalMouse(msg)
 	}
@@ -572,7 +584,7 @@ func (m *Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 				if msg.X >= collEnd {
 					m.openEnvironmentModal()
 				} else if msg.X >= 11 {
-					m.StatusMsg = fmt.Sprintf("Collection: %s (%d requests)", m.Coll.Name, len(m.Coll.Requests))
+					m.OpenCollectionPicker(false)
 				}
 			}
 			return *m, nil
@@ -1218,6 +1230,9 @@ func (m *Model) handleNormalKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.URLCursor = len(m.URLEditText)
 			m.updateAutocomplete()
 		}
+
+	case "c", "C":
+		m.OpenCollectionPicker(false)
 
 	case "e", "E":
 		m.openEnvironmentModal()
@@ -2135,6 +2150,8 @@ func (m Model) baseView() string {
 	screen := lipgloss.JoinVertical(lipgloss.Left, header, body, statusBar)
 
 	switch {
+	case m.CollectionPicker != nil:
+		screen = overlayModal(screen, m.renderCollectionPickerModal(), m.Width, m.Height)
 	case m.IsNewReqPromptOpen:
 		screen = overlayModal(screen, m.renderNewReqModal(), m.Width, m.Height)
 	case m.IsEnvPromptOpen:
@@ -2716,6 +2733,8 @@ func (m *Model) headerHintText() string {
 	switch {
 	case m.IsHelpModalOpen:
 		return "[Help]   [↑/↓] Scroll   [PgUp/PgDn] Page   [?/Esc] Close"
+	case m.CollectionPicker != nil:
+		return "[Collections]   [↑/↓] Select   [Enter] Open   [B/Tab] Browse   [P] Path   [Esc] Close"
 	case m.IsNewReqPromptOpen:
 		if m.NewReqStep == 0 {
 			return "[New Request]   [Enter] Next Step   [Esc] Cancel"

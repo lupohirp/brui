@@ -9,15 +9,18 @@ func TestParseArgs(t *testing.T) {
 	cases := []struct {
 		args     []string
 		path     string
+		pick     bool
 		insecure bool
 		err      bool
 	}{
-		{nil, ".", false, false},
-		{[]string{"coll"}, "coll", false, false},
-		{[]string{"-k", "coll"}, "coll", true, false},
-		{[]string{"coll", "--insecure"}, "coll", true, false},
-		{[]string{"--env", "SIT"}, "", false, true},
-		{[]string{"a", "b"}, "", false, true},
+		{nil, ".", false, false, false},
+		{[]string{"-p"}, ".", true, false, false},
+		{[]string{"--pick"}, ".", true, false, false},
+		{[]string{"coll"}, "coll", false, false, false},
+		{[]string{"-k", "coll"}, "coll", false, true, false},
+		{[]string{"coll", "--insecure"}, "coll", false, true, false},
+		{[]string{"--env", "SIT"}, "", false, false, true},
+		{[]string{"a", "b"}, "", false, false, true},
 	}
 	for _, c := range cases {
 		o, err := parseArgs(c.args)
@@ -25,7 +28,7 @@ func TestParseArgs(t *testing.T) {
 			t.Errorf("%v: err=%v", c.args, err)
 			continue
 		}
-		if !c.err && (o.path != c.path || o.insecure != c.insecure) {
+		if !c.err && (o.path != c.path || o.pick != c.pick || o.insecure != c.insecure) {
 			t.Errorf("%v: got %+v", c.args, o)
 		}
 	}

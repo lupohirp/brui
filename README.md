@@ -14,6 +14,7 @@
 
 - **Direct lossless `.bru` file support**: Opens and edits Bruno collections, folders, requests, parameters, headers, bodies, and environments directly on disk.
 - **Multi-Request Tabs**: Open multiple requests simultaneously in a top tab bar, each preserving its own response, active inner tabs, scroll offsets, modified indicator (`*`), and background in-flight spinner.
+- **Collection Picker & Desktop Launcher**: Launching `brui` outside a collection (or with `--pick`, e.g. from the Linux `.desktop` launcher) opens an interactive collection picker listing recent collections, Bruno desktop collections, a folder browser, and direct path input. Press `C` at any time to switch collections.
 - **Explorer Search & Navigation**: Live fuzzy filtering by name, folder, method, and URL (`/`, `Ctrl+F`), plus arrow-key folder folding (`←` / `→`).
 - **Environment & Secret Management**: Plaintext variables from `environments/*.bru`, `.env` (`{{process.env.NAME}}`), and encrypted secret variables compatible with Bruno's `secrets.json`, plus live hover tooltips over `{{variables}}` and inline `{{` autocomplete.
 - **OAuth2 Support**: `password`, `client_credentials`, and `authorization_code` (with PKCE `S256`) with automatic login (native WebKit window on macOS, Chromium on Linux) and persistent token caching.
@@ -85,8 +86,11 @@ go install github.com/lupohirp/brui/cmd/brui@v1.0.3
 ## Usage
 
 ```bash
-# Open a Bruno collection directory (defaults to current directory)
+# Open a Bruno collection directory (or open the interactive picker if run outside a collection)
 brui /path/to/collection
+
+# Always open the interactive collection picker on startup
+brui --pick
 
 # Skip TLS certificate verification (e.g. local self-signed certs)
 brui -k /path/to/collection
@@ -116,6 +120,7 @@ Press `?` or `F1` (or click `[?] Help` in the bottom bar) inside `brui` at any t
 | `↑/↓`, `k/j` | Move selection in sidebar |
 | `→/←`, `l/h` | Expand / collapse folder or jump to parent |
 | `/`, `Ctrl+F` | Search requests (name, folder, method, URL) |
+| `C` | Open / switch Bruno collection |
 | `Space`, `Enter`, `Ctrl+R`, `F5` | Send selected request (or toggle folder / reopen closed tab) |
 | `Esc` | Cancel in-flight request |
 | `[` / `]`, `Ctrl+PgUp` / `Ctrl+PgDn` | Switch previous / next open request tab |
@@ -144,7 +149,9 @@ pkg/
 ├── theme/              # Catppuccin, Tokyo Night, and Dracula palettes
 ├── ui/                 # Bubble Tea TUI (explorer, request tabs, editor, modals, hover, help)
 └── weblogin/           # Automatic OAuth2 login window (native macOS WebKit / Linux Chromium)
-packaging/homebrew/     # Homebrew formula template
+packaging/
+├── homebrew/           # Homebrew formula template
+└── linux/              # Desktop launcher (.desktop) and SVG app icon
 ```
 
 ## License

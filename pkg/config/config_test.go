@@ -15,11 +15,18 @@ func TestLoadMissingReturnsEmpty(t *testing.T) {
 
 func TestSaveLoadRoundTrip(t *testing.T) {
 	t.Setenv("BRUI_CONFIG", filepath.Join(t.TempDir(), "sub", "config.json"))
-	if err := Save(Config{Theme: "Dracula"}); err != nil {
+	c := Config{Theme: "Dracula"}
+	c.AddRecentCollection("/tmp/coll-a")
+	c.AddRecentCollection("/tmp/coll-b")
+	c.AddRecentCollection("/tmp/coll-a") // moves back to front without duplicating
+	if err := Save(c); err != nil {
 		t.Fatal(err)
 	}
-	c, err := Load()
-	if err != nil || c.Theme != "Dracula" {
-		t.Fatalf("want Dracula, got %+v err=%v", c, err)
+	got, err := Load()
+	if err != nil || got.Theme != "Dracula" {
+		t.Fatalf("want Dracula, got %+v err=%v", got, err)
+	}
+	if len(got.RecentCollections) != 2 || got.RecentCollections[0] != "/tmp/coll-a" || got.RecentCollections[1] != "/tmp/coll-b" {
+		t.Fatalf("recent collections mismatch: %+v", got.RecentCollections)
 	}
 }

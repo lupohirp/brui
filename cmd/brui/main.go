@@ -18,9 +18,11 @@ import (
 
 const usage = `Usage: brui [flags] [collection-dir]
 
-Open a Bruno collection (defaults to the current directory).
+Open a Bruno collection. When invoked without a directory outside a Bruno
+collection (or with --pick), brui opens an interactive collection picker.
 
 Flags:
+  -p, --pick       open the interactive collection picker on startup
   -k, --insecure   skip TLS certificate verification (or "insecure": true in config)
   -h, --help       show this help
   -v, --version    print the version
@@ -39,15 +41,18 @@ var version = "dev"
 
 type options struct {
 	path     string
+	pathSet  bool
+	pick     bool
 	insecure bool
 }
 
 // parseArgs accepts flags before or after the collection path.
 func parseArgs(args []string) (options, error) {
 	opts := options{path: "."}
-	pathSet := false
 	for _, a := range args {
 		switch {
+		case a == "-p" || a == "--pick":
+			opts.pick = true
 		case a == "-k" || a == "--insecure":
 			opts.insecure = true
 		case a == "-h" || a == "--help":
@@ -56,10 +61,10 @@ func parseArgs(args []string) (options, error) {
 			return opts, errVersion
 		case strings.HasPrefix(a, "-") && a != "-":
 			return opts, fmt.Errorf("unknown flag: %s", a)
-		case pathSet:
+		case opts.pathSet:
 			return opts, fmt.Errorf("unexpected argument: %s", a)
 		default:
-			opts.path, pathSet = a, true
+			opts.path, opts.pathSet = a, true
 		}
 	}
 	return opts, nil
@@ -88,29 +93,54 @@ func main() {
 		os.Exit(2)
 	}
 
-	absPath, err := filepath.Abs(opts.path)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error resolving path: %v\n", err)
-		os.Exit(1)
-	}
-	if info, err := os.Stat(absPath); err != nil || !info.IsDir() {
-		fmt.Fprintf(os.Stderr, "Error: %s is not a directory\n", absPath)
-		os.Exit(1)
-	}
-
-	coll, err := bru.LoadCollection(absPath)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "Error loading collection: %v\n", err)
-		os.Exit(1)
-	}
-
-	m := ui.NewModel(coll)
-
 	// Restore the last selected theme and persist future changes.
 	cfg, err := config.Load()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "Warning: could not read config: %v\n", err)
 	}
+
+	openPicker := opts.pick
+	var coll *bru.BrunoCollection
+	var openedPath string
+
+	if !openPicker {
+		absPath, err := filepath.Abs(opts.path)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error resolving path: %v\n", err)
+			os.Exit(1)
+		}
+		if info, err := os.Stat(absPath); err != nil || !info.IsDir() {
+			fmt.Fprintf(os.Stderr, "Error: %s is not a directory\n", absPath)
+			os.Exit(1)
+		}
+		if !opts.pathSet && !bru.IsCollectionDir(absPath) {
+			openPicker = true
+		} else {
+			coll, err = bru.LoadCollection(absPath)
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "Error loading collection: %v\n", err)
+				os.Exit(1)
+			}
+			openedPath = absPath
+		}
+	}
+
+	if openPicker {
+		coll = bru.EmptyCollection()
+	}
+
+	if openedPath != "" {
+		cfg.AddRecentCollection(openedPath)
+		_ = config.Save(cfg)
+	}
+
+	m := ui.NewModel(coll)
+	m.RecentCollections = append([]string(nil), cfg.RecentCollections...)
+	m.OnCollectionOpen = func(p string) error {
+		cfg.AddRecentCollection(p)
+		return config.Save(cfg)
+	}
+
 	if cfg.Theme != "" && !m.SetTheme(cfg.Theme) {
 		fmt.Fprintf(os.Stderr, "Warning: unknown theme %q in config, using default\n", cfg.Theme)
 	}
@@ -130,6 +160,10 @@ func main() {
 	if opts.insecure || cfg.Insecure {
 		bru.SetInsecureSkipVerify(true)
 		m.StatusMsg = "Ready - WARNING: TLS certificate verification is disabled"
+	}
+
+	if openPicker {
+		m.OpenCollectionPicker(true)
 	}
 
 	// Force 24-bit truecolor so Catppuccin hex palettes are rendered exactly.

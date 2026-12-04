@@ -32,6 +32,11 @@ nfpms:
     license: MIT
     formats: [deb, rpm]
     bindir: /usr/bin
+    contents:
+      - src: packaging/linux/brui.desktop
+        dst: /usr/share/applications/brui.desktop
+      - src: packaging/linux/brui.svg
+        dst: /usr/share/icons/hicolor/scalable/apps/brui.svg
     # The automatic OAuth2 authorization_code login drives a Chromium-based
     # browser. Any of these satisfies the dependency; on a machine with none,
     # apt installs chromium (Debian) / chromium-browser (Ubuntu, via snap).

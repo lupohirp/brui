@@ -10,10 +10,39 @@ import (
 	"path/filepath"
 )
 
+const maxRecentCollections = 20
+
 type Config struct {
 	Theme string `json:"theme,omitempty"`
 	// Insecure disables TLS certificate verification (same as --insecure).
 	Insecure bool `json:"insecure,omitempty"`
+	// RecentCollections stores the most recently opened collection paths,
+	// newest first.
+	RecentCollections []string `json:"recent_collections,omitempty"`
+}
+
+// AddRecentCollection records path at the front of RecentCollections,
+// deduplicating and capping the list length.
+func (c *Config) AddRecentCollection(path string) {
+	if path == "" {
+		return
+	}
+	clean := filepath.Clean(path)
+	if abs, err := filepath.Abs(clean); err == nil {
+		clean = abs
+	}
+	next := make([]string, 0, len(c.RecentCollections)+1)
+	next = append(next, clean)
+	for _, p := range c.RecentCollections {
+		if filepath.Clean(p) == clean {
+			continue
+		}
+		next = append(next, p)
+		if len(next) >= maxRecentCollections {
+			break
+		}
+	}
+	c.RecentCollections = next
 }
 
 // Path returns the location of the config file. BRUI_CONFIG overrides it.

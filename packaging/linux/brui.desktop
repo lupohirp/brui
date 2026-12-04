@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=brui
+GenericName=API Client
+Comment=Terminal UI for Bruno API collections
+Exec=brui --pick
+Icon=brui
+Terminal=true
+Categories=Development;Network;ConsoleOnly;
+Keywords=bruno;api;rest;http;postman;tui;
+StartupNotify=false

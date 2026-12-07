@@ -33,6 +33,41 @@ type curlImportState struct {
 	ParseErr    string
 }
 
+const (
+	reqExportCurlBtnLabel = " [Y] cURL "
+	reqImportCurlBtnLabel = " [P] Import "
+)
+
+// reqActionButtonRanges returns the column spans (relative to the request
+// pane's inner area) of the [Y] cURL and [P] Import buttons drawn on the
+// separator line (row reqTop+3). Returns empty spans if the pane is too narrow.
+func reqActionButtonRanges(innerW int) (exportStart, exportEnd, importStart, importEnd int) {
+	expW := ansi.StringWidth(reqExportCurlBtnLabel)
+	impW := ansi.StringWidth(reqImportCurlBtnLabel)
+	// Leave room for "── [I] Edit Content " (~20 cols) + "──" trailing border (2 cols).
+	rightTotal := expW + 1 + impW + 2
+	if innerW < 24+rightTotal {
+		return -1, -1, -1, -1
+	}
+	importEnd = innerW - 2
+	importStart = importEnd - impW
+	exportEnd = importStart - 1
+	exportStart = exportEnd - expW
+	return exportStart, exportEnd, importStart, importEnd
+}
+
+func (m *Model) copyExportCurl(st *curlExportState) {
+	if err := writeClipboard(st.Command); err != nil {
+		st.Note = fmt.Sprintf("Clipboard error: %v", err)
+		return
+	}
+	if st.ResolveVars {
+		st.Note = "Copied to clipboard (resolved variables)"
+	} else {
+		st.Note = "Copied to clipboard (raw {{variables}})"
+	}
+}
+
 func (m *Model) openCurlExportModal() {
 	if m.SelectedRequest == nil {
 		m.StatusMsg = "No request selected to export as cURL"
@@ -41,8 +76,7 @@ func (m *Model) openCurlExportModal() {
 	m.commitPendingEdits()
 	st := &curlExportState{ResolveVars: true}
 	st.Command = m.buildExportCurl(st.ResolveVars)
-	_ = writeClipboard(st.Command)
-	st.Note = "Copied to clipboard (resolved variables)"
+	m.copyExportCurl(st)
 	m.CurlExport = st
 	m.StatusMsg = "Exported as cURL and copied to clipboard  [R] Toggle vars  [C] Copy  [Esc] Close"
 }
@@ -125,19 +159,9 @@ func (m *Model) handleCurlExportKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		st.ResolveVars = !st.ResolveVars
 		st.Command = m.buildExportCurl(st.ResolveVars)
 		st.Scroll = 0
-		_ = writeClipboard(st.Command)
-		if st.ResolveVars {
-			st.Note = "Copied to clipboard (resolved variables)"
-		} else {
-			st.Note = "Copied to clipboard (raw {{variables}})"
-		}
+		m.copyExportCurl(st)
 	case "c", "C", "y", "Y", "enter":
-		_ = writeClipboard(st.Command)
-		if st.ResolveVars {
-			st.Note = "Copied to clipboard (resolved variables)"
-		} else {
-			st.Note = "Copied to clipboard (raw {{variables}})"
-		}
+		m.copyExportCurl(st)
 	case "up", "k":
 		if st.Scroll > 0 {
 			st.Scroll--
@@ -184,16 +208,26 @@ func (m *Model) handleCurlExportMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		m.StatusMsg = "Ready"
 		return *m, nil
 	}
-	// Mode toggle row (relY == 2)
+	// Mode / Copy row (relY == 2):
+	// "  Resolved [R]    Raw {{vars}} [R]    [C] Copy   ..."
 	if relY == 2 {
-		st.ResolveVars = !st.ResolveVars
-		st.Command = m.buildExportCurl(st.ResolveVars)
-		st.Scroll = 0
-		_ = writeClipboard(st.Command)
-		if st.ResolveVars {
-			st.Note = "Copied to clipboard (resolved variables)"
-		} else {
-			st.Note = "Copied to clipboard (raw {{variables}})"
+		switch {
+		case relX < 18:
+			if !st.ResolveVars {
+				st.ResolveVars = true
+				st.Command = m.buildExportCurl(true)
+				st.Scroll = 0
+			}
+			m.copyExportCurl(st)
+		case relX < 38:
+			if st.ResolveVars {
+				st.ResolveVars = false
+				st.Command = m.buildExportCurl(false)
+				st.Scroll = 0
+			}
+			m.copyExportCurl(st)
+		default:
+			m.copyExportCurl(st)
 		}
 		return *m, nil
 	}
@@ -231,8 +265,13 @@ func (m Model) renderCurlExportModal() string {
 			Background(modalBg).
 			Render(" " + label + " ")
 	}
+	copyPill := lipgloss.NewStyle().
+		Foreground(lipgloss.Color("#11111b")).
+		Background(lipgloss.Color(m.Theme.Accent)).
+		Bold(true).
+		Render(" [C] Copy ")
 	rowMode := padAndPaint(
-		" "+modePill("Resolved [R]", st.ResolveVars)+"  "+modePill("Raw {{vars}} [R]", !st.ResolveVars)+"   "+okStyle.Render(st.Note),
+		" "+modePill("Resolved [R]", st.ResolveVars)+"  "+modePill("Raw {{vars}} [R]", !st.ResolveVars)+"  "+copyPill+"  "+okStyle.Render(st.Note),
 		innerW, m.Theme.Fg, m.Theme.ModalBg,
 	)
 

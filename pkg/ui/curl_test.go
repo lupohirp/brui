@@ -163,3 +163,48 @@ func TestCurlImportBracketedPasteDoesNotSubmitEarly(t *testing.T) {
 		t.Fatalf("bracketed paste did not parse: %+v err=%q", m.CurlImport.Parsed, m.CurlImport.ParseErr)
 	}
 }
+
+func TestCurlButtonsClickOnRequestSeparator(t *testing.T) {
+	origWrite := writeClipboard
+	writeClipboard = func(string) error { return nil }
+	t.Cleanup(func() { writeClipboard = origWrite })
+
+	dir := makeTempCollection(t, "BtnTest", "Ping")
+	coll, err := bru.LoadCollection(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := NewModel(coll)
+	m.Width, m.Height = 120, 35
+
+	sidebarW, contentW, _, _, _ := m.layoutDimensions()
+	expStart, _, impStart, _ := reqActionButtonRanges(contentW - 2)
+	if expStart < 0 || impStart < 0 {
+		t.Fatal("expected action buttons visible at 120x35")
+	}
+
+	// Click [Y] cURL button on separator row (reqTop+3 = 9).
+	nm, _ := m.Update(tea.MouseMsg{
+		X:      sidebarW + 1 + expStart + 2,
+		Y:      5 + tabBarH + 3,
+		Action: tea.MouseActionPress,
+		Button: tea.MouseButtonLeft,
+	})
+	m = nm.(Model)
+	if m.CurlExport == nil {
+		t.Fatal("clicking [Y] cURL button should open CurlExport modal")
+	}
+	m = press(m, "esc")
+
+	// Click [P] Import button on separator row (reqTop+3 = 9).
+	nm, _ = m.Update(tea.MouseMsg{
+		X:      sidebarW + 1 + impStart + 2,
+		Y:      5 + tabBarH + 3,
+		Action: tea.MouseActionPress,
+		Button: tea.MouseButtonLeft,
+	})
+	m = nm.(Model)
+	if m.CurlImport == nil {
+		t.Fatal("clicking [P] Import button should open CurlImport modal")
+	}
+}

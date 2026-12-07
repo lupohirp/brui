@@ -708,6 +708,20 @@ func (m *Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 				return *m, nil
 			}
 
+			// Separator row (reqTop+3): clickable [Y] cURL and [P] Import buttons
+			if msg.Y == reqTop+3 && m.SelectedRequest != nil {
+				innerW := contentW - 2
+				expStart, expEnd, impStart, impEnd := reqActionButtonRanges(innerW)
+				if expStart >= 0 && relX >= expStart && relX < expEnd {
+					m.openCurlExportModal()
+					return *m, nil
+				}
+				if impStart >= 0 && relX >= impStart && relX < impEnd {
+					m.openCurlImportModal()
+					return *m, nil
+				}
+			}
+
 			// Rows >= reqTop+3: Content area click to edit
 			if msg.Y >= reqTop+3 && m.SelectedRequest != nil {
 				m.IsEditingURL = false
@@ -786,6 +800,10 @@ func (m *Model) handleURLEditKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.Type {
 	case tea.KeyCtrlR, tea.KeyF5:
 		return *m, m.sendCurrentRequest()
+
+	case tea.KeyCtrlY:
+		m.openCurlExportModal()
+		return *m, nil
 
 	case tea.KeyCtrlS:
 		m.commitPendingEdits()
@@ -1080,6 +1098,10 @@ func (m *Model) handleContentEditKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		_ = m.saveCurrentRequest()
 		return *m, nil
 
+	case tea.KeyCtrlY:
+		m.openCurlExportModal()
+		return *m, nil
+
 	case tea.KeyCtrlR, tea.KeyF5:
 		return *m, m.sendCurrentRequest()
 
@@ -1295,7 +1317,7 @@ func (m *Model) handleNormalKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "p", "P":
 		m.openCurlImportModal()
 
-	case "y", "Y":
+	case "y", "Y", "ctrl+y":
 		m.openCurlExportModal()
 
 	case "t", "T":
@@ -2598,11 +2620,23 @@ func (m Model) renderRequestPane(width, height int) string {
 	} else {
 		hint := lipgloss.NewStyle().Foreground(lipgloss.Color(m.Theme.Subtext)).Render("── [I] Edit Content ")
 		hLen := ansi.StringWidth(hint)
-		trailingLen := innerW - hLen
-		if trailingLen < 0 {
-			trailingLen = 0
+		borderSt := lipgloss.NewStyle().Foreground(lipgloss.Color(m.Theme.Border))
+		var normalSep string
+		if expStart, _, _, _ := reqActionButtonRanges(innerW); expStart >= 0 {
+			midLen := max(expStart-hLen, 0)
+			btnStyle := lipgloss.NewStyle().
+				Foreground(lipgloss.Color(m.Theme.Accent)).
+				Background(lipgloss.Color(m.Theme.Surface)).
+				Bold(true)
+			actions := btnStyle.Render(reqExportCurlBtnLabel) +
+				borderSt.Render("─") +
+				btnStyle.Render(reqImportCurlBtnLabel) +
+				borderSt.Render("──")
+			normalSep = padAndPaint(hint+borderSt.Render(strings.Repeat("─", midLen))+actions, innerW, m.Theme.Fg, m.Theme.Bg)
+		} else {
+			trailingLen := max(innerW-hLen, 0)
+			normalSep = padAndPaint(hint+borderSt.Render(strings.Repeat("─", trailingLen)), innerW, m.Theme.Fg, m.Theme.Bg)
 		}
-		normalSep := padAndPaint(hint+lipgloss.NewStyle().Foreground(lipgloss.Color(m.Theme.Border)).Render(strings.Repeat("─", trailingLen)), innerW, m.Theme.Fg, m.Theme.Bg)
 		finalRows = append(finalRows, line1, line2, normalSep)
 
 		maxScroll := len(contentLines) - bodyCapacity

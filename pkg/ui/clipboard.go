@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"runtime"
 	"strings"
+	"syscall"
 )
 
 // Clipboard read/write helpers, replaceable in unit tests.
@@ -15,37 +16,63 @@ var (
 	readClipboard  = defaultReadClipboard
 )
 
-func defaultWriteClipboard(text string) error {
-	// Always emit OSC 52 via termenv (works over SSH and modern terminals).
-	copyToClipboard(text)
+func runClipboardWrite(name string, args []string, text string) error {
+	path, err := exec.LookPath(name)
+	if err != nil {
+		return err
+	}
+	devNull, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+	if err != nil {
+		return err
+	}
+	defer devNull.Close()
 
-	// Also populate the native OS clipboard when a helper binary is available
-	// (important for X11/Wayland Alacritty and macOS).
-	var cmd *exec.Cmd
+	cmd := exec.Command(path, args...)
+	cmd.Stdin = strings.NewReader(text)
+	cmd.Stdout = devNull
+	cmd.Stderr = devNull
+	// Detach into a new session so X11/Wayland clipboard daemons (xclip/xsel/
+	// wl-copy) survive SIGHUP when brui exits and keep the selection alive.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	return cmd.Run()
+}
+
+func defaultWriteClipboard(text string) error {
+	var candidates [][]string
 	switch runtime.GOOS {
 	case "darwin":
-		if _, err := exec.LookPath("pbcopy"); err == nil {
-			cmd = exec.Command("pbcopy")
-		}
+		candidates = [][]string{{"pbcopy"}}
 	default:
 		if os.Getenv("WAYLAND_DISPLAY") != "" {
-			if _, err := exec.LookPath("wl-copy"); err == nil {
-				cmd = exec.Command("wl-copy")
-			}
+			candidates = append(candidates, []string{"wl-copy"})
 		}
-		if cmd == nil {
-			if _, err := exec.LookPath("xclip"); err == nil {
-				cmd = exec.Command("xclip", "-selection", "clipboard")
-			} else if _, err := exec.LookPath("xsel"); err == nil {
-				cmd = exec.Command("xsel", "--clipboard", "--input")
-			}
+		if os.Getenv("DISPLAY") != "" {
+			candidates = append(candidates,
+				[]string{"xsel", "--clipboard", "--input"},
+				[]string{"xclip", "-selection", "clipboard"},
+			)
+		}
+		candidates = append(candidates,
+			[]string{"wl-copy"},
+			[]string{"xsel", "--clipboard", "--input"},
+			[]string{"xclip", "-selection", "clipboard"},
+		)
+	}
+
+	seen := map[string]bool{}
+	for _, args := range candidates {
+		if seen[args[0]] {
+			continue
+		}
+		seen[args[0]] = true
+		if err := runClipboardWrite(args[0], args[1:], text); err == nil {
+			return nil
 		}
 	}
-	if cmd == nil {
-		return nil
-	}
-	cmd.Stdin = strings.NewReader(text)
-	_ = cmd.Run()
+
+	// Fallback when no OS clipboard tool is available (e.g. remote SSH):
+	// emit OSC 52 via termenv.
+	copyToClipboard(text)
 	return nil
 }
 
@@ -58,13 +85,24 @@ func defaultReadClipboard() (string, error) {
 		if os.Getenv("WAYLAND_DISPLAY") != "" {
 			candidates = append(candidates, []string{"wl-paste", "--no-newline"})
 		}
+		if os.Getenv("DISPLAY") != "" {
+			candidates = append(candidates,
+				[]string{"xclip", "-o", "-selection", "clipboard"},
+				[]string{"xsel", "--clipboard", "--output"},
+			)
+		}
 		candidates = append(candidates,
 			[]string{"xclip", "-o", "-selection", "clipboard"},
 			[]string{"xsel", "--clipboard", "--output"},
 			[]string{"wl-paste", "--no-newline"},
 		)
 	}
+	seen := map[string]bool{}
 	for _, args := range candidates {
+		if seen[args[0]] {
+			continue
+		}
+		seen[args[0]] = true
 		if _, err := exec.LookPath(args[0]); err != nil {
 			continue
 		}

@@ -12,8 +12,8 @@
 class Brui < Formula
   desc "Terminal UI for Bruno API collections"
   homepage "https://github.com/lupohirp/brui"
-  url "https://github.com/lupohirp/brui/archive/refs/tags/v1.2.0.tar.gz"
-  sha256 "3453aa06b98fed00253361b9298c50c63287470614412cde1baf73e2ca8230d1"
+  url "https://github.com/lupohirp/brui/archive/refs/tags/v1.2.1.tar.gz"
+  sha256 "96561a8aa8d6438644e7be5e471bea25bd565f6795234df8899ab02e65496216"
   license "MIT"
   head "https://github.com/lupohirp/brui.git", branch: "main"
 

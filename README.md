@@ -48,11 +48,11 @@ Download the archive for your architecture from the [GitHub Releases](https://gi
 
 ```bash
 # Apple Silicon (M1/M2/M3/M4)
-curl -fsSL https://github.com/lupohirp/brui/releases/download/v1.2.0/brui_1.2.0_darwin_arm64.tar.gz | tar -xz
+curl -fsSL https://github.com/lupohirp/brui/releases/download/v1.2.1/brui_1.2.1_darwin_arm64.tar.gz | tar -xz
 sudo mv brui /usr/local/bin/
 
 # Intel Mac
-curl -fsSL https://github.com/lupohirp/brui/releases/download/v1.2.0/brui_1.2.0_darwin_amd64.tar.gz | tar -xz
+curl -fsSL https://github.com/lupohirp/brui/releases/download/v1.2.1/brui_1.2.1_darwin_amd64.tar.gz | tar -xz
 sudo mv brui /usr/local/bin/
 ```
 
@@ -68,12 +68,12 @@ Download the `.deb`, `.rpm`, or `.tar.gz` package from the [GitHub Releases](htt
 
 ```bash
 # Debian / Ubuntu (amd64)
-curl -fLO https://github.com/lupohirp/brui/releases/download/v1.2.0/brui_1.2.0_linux_amd64.deb
-sudo apt install ./brui_1.2.0_linux_amd64.deb
+curl -fLO https://github.com/lupohirp/brui/releases/download/v1.2.1/brui_1.2.1_linux_amd64.deb
+sudo apt install ./brui_1.2.1_linux_amd64.deb
 
 # Fedora / RHEL (amd64)
-curl -fLO https://github.com/lupohirp/brui/releases/download/v1.2.0/brui_1.2.0_linux_amd64.rpm
-sudo dnf install ./brui_1.2.0_linux_amd64.rpm
+curl -fLO https://github.com/lupohirp/brui/releases/download/v1.2.1/brui_1.2.1_linux_amd64.rpm
+sudo dnf install ./brui_1.2.1_linux_amd64.rpm
 ```
 
 (`arm64` packages and `.tar.gz` archives are also available on the release page.)
@@ -81,7 +81,7 @@ sudo dnf install ./brui_1.2.0_linux_amd64.rpm
 ### From Source (Go)
 
 ```bash
-go install github.com/lupohirp/brui/cmd/brui@v1.2.0
+go install github.com/lupohirp/brui/cmd/brui@v1.2.1
 ```
 
 ## Usage
@@ -133,7 +133,7 @@ Press `?` or `F1` (or click `[?] Help` in the bottom bar) inside `brui` at any t
 | `S` / `Ctrl+S` | Save current request to `.bru` file |
 | `N` / `Ctrl+N` | Create new request |
 | `P` | Import / paste a `curl` command as a new `.bru` request |
-| `Y` | Export / copy current request as `curl` (Resolved or Raw `{{vars}}`) |
+| `Y` / `Ctrl+Y` | Export / copy current request as `curl` (Resolved or Raw `{{vars}}`) |
 | `E` | Open Environment & Variables / Secrets manager |
 | `O` | Fetch or refresh OAuth2 access token |
 | `Ctrl+L` | Clear Console / delete all Cookies |

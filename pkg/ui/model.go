@@ -122,6 +122,10 @@ type Model struct {
 	RecentCollections []string
 	OnCollectionOpen  func(path string) error
 
+	// cURL Export / Import Modals (curl.go)
+	CurlExport *curlExportState
+	CurlImport *curlImportState
+
 	// Open request tabs (tabs.go)
 	OpenTabs             []*RequestTab
 	ActiveTabIdx         int
@@ -286,6 +290,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.CollectionPicker != nil {
 			return m.handleCollectionPickerKeys(msg)
+		}
+		if m.CurlExport != nil {
+			return m.handleCurlExportKeys(msg)
+		}
+		if m.CurlImport != nil {
+			return m.handleCurlImportKeys(msg)
 		}
 		if m.OAuthPrompt != nil {
 			return m.handleOAuthPromptKeys(msg)
@@ -492,6 +502,14 @@ func (m *Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 
 	if m.CollectionPicker != nil {
 		return m.handleCollectionPickerMouse(msg)
+	}
+
+	if m.CurlExport != nil {
+		return m.handleCurlExportMouse(msg)
+	}
+
+	if m.CurlImport != nil {
+		return m.handleCurlImportMouse(msg)
 	}
 
 	if m.IsEnvModalOpen {
@@ -1273,6 +1291,12 @@ func (m *Model) handleNormalKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case "n", "N", "ctrl+n":
 		m.openNewRequestPrompt()
+
+	case "p", "P":
+		m.openCurlImportModal()
+
+	case "y", "Y":
+		m.openCurlExportModal()
 
 	case "t", "T":
 		m.cycleTheme()
@@ -2166,6 +2190,10 @@ func (m Model) baseView() string {
 	switch {
 	case m.CollectionPicker != nil:
 		screen = overlayModal(screen, m.renderCollectionPickerModal(), m.Width, m.Height)
+	case m.CurlExport != nil:
+		screen = overlayModal(screen, m.renderCurlExportModal(), m.Width, m.Height)
+	case m.CurlImport != nil:
+		screen = overlayModal(screen, m.renderCurlImportModal(), m.Width, m.Height)
 	case m.IsNewReqPromptOpen:
 		screen = overlayModal(screen, m.renderNewReqModal(), m.Width, m.Height)
 	case m.IsEnvPromptOpen:
@@ -2749,6 +2777,10 @@ func (m *Model) headerHintText() string {
 		return "[Help]   [↑/↓] Scroll   [PgUp/PgDn] Page   [?/Esc] Close"
 	case m.CollectionPicker != nil:
 		return "[Collections]   [↑/↓] Select   [Enter] Open   [B/Tab] Browse   [P] Path   [Esc] Close"
+	case m.CurlExport != nil:
+		return "[Export cURL]   [C/Enter] Copy   [R/Tab] Resolved/Raw   [↑/↓] Scroll   [Esc] Close"
+	case m.CurlImport != nil:
+		return "[Import cURL]   Paste with Ctrl+Shift+V / Ctrl+V   [Enter] Import   [Tab] Name   [Esc] Cancel"
 	case m.IsNewReqPromptOpen:
 		if m.NewReqStep == 0 {
 			return "[New Request]   [Enter] Next Step   [Esc] Cancel"

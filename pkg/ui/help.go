@@ -73,6 +73,8 @@ var helpRightSections = []helpSection{
 			{"I", "Edit active request tab"},
 			{"M", "Cycle method (GET..DELETE)"},
 			{"S", "Save request to .bru file"},
+			{"Y", "Export / copy request as cURL"},
+			{"P", "Import / paste cURL as request"},
 			{"Ctrl+S", "Save while editing URL / tab"},
 			{"Ctrl+R, F5", "Send while editing URL / tab"},
 			{"Tab", "Accept autocomplete / indent"},

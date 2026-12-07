@@ -13,7 +13,8 @@
 ## Features
 
 - **Direct lossless `.bru` file support**: Opens and edits Bruno collections, folders, requests, parameters, headers, bodies, and environments directly on disk.
-- **Multi-Request Tabs**: Open multiple requests simultaneously in a top tab bar, each preserving its own response, active inner tabs, scroll offsets, modified indicator (`*`), and background in-flight spinner.
+- **Multi-Request Tabs**: Open multiple requests simultaneously in a top tab bar (on `Enter` or double-click), each preserving its own response, active inner tabs, scroll offsets, modified indicator (`*`), and background in-flight spinner.
+- **cURL Import & Export**: Press `P` to paste a `curl` command (Chrome DevTools, Postman, Bruno, bash) and save it directly as a `.bru` request; press `Y` to export & copy the current request as cURL (with one-key toggle between resolved variables and raw `{{vars}}`).
 - **Collection Picker & Desktop Launcher**: Launching `brui` outside a collection (or with `--pick`, e.g. from the Linux `.desktop` launcher) opens an interactive collection picker listing recent collections, Bruno desktop collections, a folder browser, and direct path input. Press `C` at any time to switch collections.
 - **Explorer Search & Navigation**: Live fuzzy filtering by name, folder, method, and URL (`/`, `Ctrl+F`), plus arrow-key folder folding (`←` / `→`).
 - **Environment & Secret Management**: Plaintext variables from `environments/*.bru`, `.env` (`{{process.env.NAME}}`), and encrypted secret variables compatible with Bruno's `secrets.json`, plus live hover tooltips over `{{variables}}` and inline `{{` autocomplete.
@@ -131,6 +132,8 @@ Press `?` or `F1` (or click `[?] Help` in the bottom bar) inside `brui` at any t
 | `M` | Cycle HTTP method (`GET`..`DELETE`) |
 | `S` / `Ctrl+S` | Save current request to `.bru` file |
 | `N` / `Ctrl+N` | Create new request |
+| `P` | Import / paste a `curl` command as a new `.bru` request |
+| `Y` | Export / copy current request as `curl` (Resolved or Raw `{{vars}}`) |
 | `E` | Open Environment & Variables / Secrets manager |
 | `O` | Fetch or refresh OAuth2 access token |
 | `Ctrl+L` | Clear Console / delete all Cookies |

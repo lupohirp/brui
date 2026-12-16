@@ -126,7 +126,20 @@ func (m Model) baseView() string {
 	if m.IsHelpModalOpen {
 		return overlayModal(screen, m.renderHelpModal(), m.Width, m.Height)
 	}
+	if m.Palette != nil {
+		row, col, _, _ := m.paletteGeom()
+		return overlayAt(screen, m.renderPalette(), row, col, m.Width)
+	}
+	if m.Jump {
+		return m.overlayJump(screen)
+	}
 	return screen
+}
+
+// anyModalOpen reports whether a dialog owns the keyboard.
+func (m Model) anyModalOpen() bool {
+	return m.IsHelpModalOpen || m.CollectionPicker != nil || m.CurlExport != nil || m.CurlImport != nil ||
+		m.OAuthPrompt != nil || m.IsNewReqPromptOpen || m.IsEnvPromptOpen || m.IsEnvModalOpen
 }
 
 func (m Model) fg(c string) lipgloss.Style { return lipgloss.NewStyle().Foreground(lipgloss.Color(c)) }
@@ -890,9 +903,9 @@ func (m Model) footerHints() []keyHint {
 		}
 		return []keyHint{{"Enter", "Activate"}, {"N", "New env"}, {"Tab", "Vars"}, {"Esc", "Close"}}
 	case m.IsEditingURL:
-		return []keyHint{{"Enter", "Apply URL"}, {"Esc", "Cancel"}, {"Ctrl+R", "Send"}, {"Ctrl+S", "Save"}, {"Tab", "Complete"}}
+		return []keyHint{{"Enter", "Apply URL"}, {"Esc", "Cancel"}, {"Ctrl+R", "Send"}, {"Ctrl+S", "Save"}, {"Tab", "Complete"}, {"^P", "Commands"}}
 	case m.IsEditingContent:
-		return []keyHint{{"Esc", "Done Editing"}, {"Ctrl+S", "Save"}, {"Ctrl+R", "Send"}, {"Tab", "Indent"}}
+		return []keyHint{{"Esc", "Done Editing"}, {"Ctrl+S", "Save"}, {"Ctrl+R", "Send"}, {"Tab", "Indent"}, {"^P", "Commands"}}
 	case m.OAuthPrompt != nil && m.OAuthPrompt.Prompt.Automatic:
 		return []keyHint{{"Esc", "Cancel"}}
 	case m.OAuthPrompt != nil:
@@ -902,7 +915,7 @@ func (m Model) footerHints() []keyHint {
 	case m.IsSending:
 		return []keyHint{{"Esc", "Cancel request"}, {"↑/↓", "Select"}}
 	}
-	hints := []keyHint{{"Space", "Send"}, {"U", "Edit URL"}, {"I", "Edit"}, {"/", "Search"}, {"E", "Env"}, {"S", "Save"}}
+	hints := []keyHint{{"Space", "Send"}, {"^P", "Commands"}, {"^O", "Jump"}, {"U", "Edit URL"}, {"I", "Edit"}, {"/", "Search"}, {"E", "Env"}, {"S", "Save"}}
 	if m.ActiveRespTab == "console" && len(m.ScriptLogs) > 0 {
 		hints = append([]keyHint{{"Ctrl+L", "Clear console"}}, hints...)
 	}

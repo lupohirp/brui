@@ -27,6 +27,8 @@ var helpLeftSections = []helpSection{
 	{
 		Title: "EXPLORER & NAVIGATION",
 		Entries: []helpEntry{
+			{"Ctrl+P", "Command palette (actions, requests)"},
+			{"Ctrl+O", "Jump to any part of the screen"},
 			{"↑/↓, k/j", "Move selection up / down"},
 			{"→, l", "Expand or enter open folder"},
 			{"←, h", "Collapse or jump to parent"},

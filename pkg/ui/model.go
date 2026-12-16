@@ -136,6 +136,10 @@ type Model struct {
 	// Version is shown in the footer and sidebar (set by main).
 	Version string
 
+	// Command palette (Ctrl+P) and jump mode (Ctrl+O).
+	Palette *paletteState
+	Jump    bool
+
 	// Async request execution
 	IsSending  bool
 	sendingReq *bru.BrunoRequest
@@ -260,6 +264,23 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tea.KeyMsg:
 		m.Hover = nil
+		if m.Palette != nil {
+			return m.handlePaletteKeys(msg)
+		}
+		if m.Jump {
+			return m.handleJumpKeys(msg)
+		}
+		if !m.anyModalOpen() {
+			switch msg.String() {
+			case "ctrl+p":
+				m.openPalette()
+				return m, nil
+			case "ctrl+o":
+				m.Palette = nil
+				m.Jump = true
+				return m, nil
+			}
+		}
 		if m.IsHelpModalOpen {
 			return m.handleHelpModalKeys(msg)
 		}
@@ -303,6 +324,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.Hover = nil
 		if m.OAuthPrompt != nil {
 			return m, nil // the login dialog is modal
+		}
+		if m.Palette != nil {
+			return m.handlePaletteMouse(msg)
+		}
+		if m.Jump {
+			if msg.Action == tea.MouseActionPress {
+				m.Jump = false
+			}
+			return m, nil
 		}
 		return m.handleMouse(msg)
 
@@ -985,12 +1015,7 @@ func (m *Model) handleNormalKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return *m, m.sendCurrentRequest()
 
 	case "u", "U":
-		if m.SelectedRequest != nil {
-			m.IsEditingURL = true
-			m.URLEditText = m.SelectedRequest.URL
-			m.URLCursor = len(m.URLEditText)
-			m.updateAutocomplete()
-		}
+		m.startEditingURL()
 
 	case "c", "C":
 		m.OpenCollectionPicker(false)
@@ -1733,7 +1758,12 @@ func (m *Model) SetTheme(name string) bool {
 }
 
 func (m *Model) cycleTheme() {
-	m.ThemeIdx = (m.ThemeIdx + 1) % len(theme.AllThemes)
+	m.setTheme((m.ThemeIdx + 1) % len(theme.AllThemes))
+}
+
+// setTheme switches to theme idx and persists the choice.
+func (m *Model) setTheme(idx int) {
+	m.ThemeIdx = idx
 	m.Theme = theme.AllThemes[m.ThemeIdx]
 	m.StatusMsg = fmt.Sprintf("Theme changed to: %s", m.Theme.Name)
 	if m.OnThemeChange != nil {

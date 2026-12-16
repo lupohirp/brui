@@ -283,7 +283,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if ex := m.exploreView(); ex != nil && ex.inputKind != "" && !m.anyModalOpen() {
 			return m.handleExploreInputKeys(msg)
 		}
-		if !m.anyModalOpen() {
+		// Ctrl+P / Ctrl+O, unless the search or the header dropdown use them
+		// to move their selection.
+		if !m.anyModalOpen() && m.Search == nil && m.HeaderAC == nil {
 			switch msg.String() {
 			case "ctrl+p":
 				m.openPalette()

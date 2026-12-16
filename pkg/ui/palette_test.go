@@ -179,3 +179,19 @@ func TestPaletteAndJumpKeepScreenSize(t *testing.T) {
 		}
 	}
 }
+
+func TestCtrlPKeepsItsMeaningInSearch(t *testing.T) {
+	m := paletteTestModel()
+	m = press(m, "/")
+	m = typeText(m, "user")
+	m = press(m, "down")
+	before := m.SelectedIdx
+	nm, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlP})
+	m = nm.(Model)
+	if m.Palette != nil {
+		t.Fatal("ctrl+p in search must move to the previous result, not open the palette")
+	}
+	if m.SelectedIdx >= before {
+		t.Fatalf("ctrl+p should select the previous result: %d -> %d", before, m.SelectedIdx)
+	}
+}

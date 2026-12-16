@@ -92,10 +92,14 @@ func TestHoverShowsVariableValue(t *testing.T) {
 func TestHoverDoesNotClick(t *testing.T) {
 	m := hoverModel()
 	before := m.ActiveRespTab
-	_, _, _, reqH, _ := m.layoutDimensions()
-	sidebarW, _, _, _, _ := m.layoutDimensions()
-	for _, tr := range m.respTabRanges() {
-		m = hover(m, sidebarW+1+tr.start, 5+tabBarH+reqH+1)
+	l := m.layout()
+	_, ranges := m.respTabsLine(l)
+	for _, tr := range ranges {
+		m = hover(m, tr.start, l.RespTabsRow)
+	}
+	_, urlRanges := m.urlBar(l)
+	for _, tr := range urlRanges {
+		m = hover(m, tr.start, l.URLRow)
 	}
 	if m.ActiveRespTab != before || m.IsSending || m.IsEditingURL {
 		t.Errorf("motion triggered an action: tab=%s sending=%v editingURL=%v", m.ActiveRespTab, m.IsSending, m.IsEditingURL)

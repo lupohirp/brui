@@ -28,7 +28,7 @@ func TestCookiesTab(t *testing.T) {
 
 	m.setRespTab("cookies")
 	view := ansi.Strip(m.View())
-	for _, want := range []string{"Cookies (1)", "Set by the last response (1)", "JSESSIONID = abc123", "HttpOnly", "Cookie jar (1)", "127.0.0.1"} {
+	for _, want := range []string{"Cookies 1", "Set by the last response (1)", "JSESSIONID = abc123", "HttpOnly", "Cookie jar (1)", "127.0.0.1"} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("missing %q:\n%s", want, view)
 		}

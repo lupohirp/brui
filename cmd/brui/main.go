@@ -135,6 +135,7 @@ func main() {
 	}
 
 	m := ui.NewModel(coll)
+	m.Version = version
 	m.RecentCollections = append([]string(nil), cfg.RecentCollections...)
 	m.OnCollectionOpen = func(p string) error {
 		cfg.AddRecentCollection(p)

@@ -161,13 +161,10 @@ func TestMouseInteractions(t *testing.T) {
 	m.Width = 100
 	m.Height = 30
 
-	// 1. Click on folder to collapse
-	folderClick := tea.MouseMsg{
-		X:      5,
-		Y:      6, // Line 6 is folder row
-		Action: tea.MouseActionPress,
-		Button: tea.MouseButtonLeft,
-	}
+	l := m.layout()
+
+	// 1. Click on folder to collapse (first tree row)
+	folderClick := tea.MouseMsg{X: 5, Y: l.TreeTop, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft}
 	newM, _ := m.Update(folderClick)
 	m = newM.(Model)
 	if m.ExpandedFolders["f1"] {
@@ -181,77 +178,40 @@ func TestMouseInteractions(t *testing.T) {
 		t.Errorf("Expected folder f1 to be expanded after second click")
 	}
 
-	// 2. Click on second request (row 2 -> Y=8)
-	req2Click := tea.MouseMsg{
-		X:      5,
-		Y:      8,
-		Action: tea.MouseActionPress,
-		Button: tea.MouseButtonLeft,
-	}
-	newM, _ = m.Update(req2Click)
-	m = newM.(Model)
+	// 2. Click on second request (third tree row)
+	m = clickAt(m, 5, l.TreeTop+2)
 	if m.SelectedRequest == nil || m.SelectedRequest.ID != "r2" {
 		t.Errorf("Expected selected request to be r2, got %v", m.SelectedRequest)
 	}
 
-	// 3. Click on Method badge in Request pane (X: sidebarW+2 = 32, Y: 7)
-	methodClick := tea.MouseMsg{
-		X:      32,
-		Y:      7,
-		Action: tea.MouseActionPress,
-		Button: tea.MouseButtonLeft,
-	}
+	// 3. Click on the method box in the URL bar
+	_, urlRanges := m.urlBar(l)
 	curMethod := m.SelectedRequest.Method
-	newM, _ = m.Update(methodClick)
-	m = newM.(Model)
+	m = clickAt(m, rangeOf(t, urlRanges, "method").start+1, l.URLRow)
 	if m.SelectedRequest.Method == curMethod {
 		t.Errorf("Expected method to cycle after clicking method badge")
 	}
 
-	// 4. Click on URL to edit (X: 45, Y: 7)
-	urlClick := tea.MouseMsg{
-		X:      45,
-		Y:      7,
-		Action: tea.MouseActionPress,
-		Button: tea.MouseButtonLeft,
-	}
-	newM, _ = m.Update(urlClick)
-	m = newM.(Model)
+	// 4. Click on URL to edit
+	m = clickAt(m, rangeOf(t, urlRanges, "url").start+5, l.URLRow)
 	if !m.IsEditingURL {
 		t.Errorf("Expected IsEditingURL to be true after clicking URL")
 	}
 
-	// 5. Click on Tab 3 (Body) (X: sidebarW + 35 = 65, Y: 8)
-	tabClick := tea.MouseMsg{
-		X:      65,
-		Y:      8,
-		Action: tea.MouseActionPress,
-		Button: tea.MouseButtonLeft,
-	}
-	newM, _ = m.Update(tabClick)
-	m = newM.(Model)
+	// 5. Click on the Body request tab
+	_, reqRanges := m.reqTabsLine(l)
+	m = clickAt(m, rangeOf(t, reqRanges, "body").start+1, l.ReqTabsRow)
 	if m.ActiveTab != "body" {
 		t.Errorf("Expected ActiveTab to be 'body' after click, got '%s'", m.ActiveTab)
 	}
 
 	// 6. Mouse wheel scroll on sidebar
-	sidebarWheelDown := tea.MouseMsg{
-		X:      10,
-		Y:      10,
-		Button: tea.MouseButtonWheelDown,
-	}
-	newM, _ = m.Update(sidebarWheelDown)
+	newM, _ = m.Update(tea.MouseMsg{X: 10, Y: l.TreeTop + 3, Button: tea.MouseButtonWheelDown})
 	m = newM.(Model)
 
-	// 7. Click on Env [E] in header (X: 45, Y: 2) -> Opens Environment Modal
-	envClick := tea.MouseMsg{
-		X:      45,
-		Y:      2,
-		Action: tea.MouseActionPress,
-		Button: tea.MouseButtonLeft,
-	}
-	newM, _ = m.Update(envClick)
-	m = newM.(Model)
+	// 7. Click on the environment in the top bar -> Opens Environment Modal
+	_, topRanges := m.topBarLine(l)
+	m = clickAt(m, rangeOf(t, topRanges, "env").start+1, l.TopRow)
 	if !m.IsEnvModalOpen {
 		t.Errorf("Expected IsEnvModalOpen to be true after clicking Env in header")
 	}
@@ -285,16 +245,14 @@ func TestSidebarLongNameNoWrap(t *testing.T) {
 	m.Width = 80
 	m.Height = 24
 
-	view := m.renderSidebar(24, 18)
-	lines := strings.Split(view, "\n")
-	if len(lines) != 18 {
-		t.Fatalf("Expected sidebar height to be 18 lines, got %d", len(lines))
+	lay := m.layout()
+	lines := m.sidebarRows(lay)
+	if len(lines) != m.Height-1 {
+		t.Fatalf("Expected sidebar height to be %d lines, got %d", m.Height-1, len(lines))
 	}
 	for i, l := range lines {
-		t.Logf("Line %d: %q", i, l)
-		w := lipgloss.Width(l)
-		if w != 24 {
-			t.Errorf("Line %d width was %d, expected 24: %q", i, w, l)
+		if w := lipgloss.Width(l); w != lay.SidebarW {
+			t.Errorf("Line %d width was %d, expected %d: %q", i, w, lay.SidebarW, l)
 		}
 	}
 }
@@ -355,17 +313,6 @@ func TestOverlayModalPreservesBackground(t *testing.T) {
 	}
 	if !strings.HasSuffix(combined, "Content Here! │") {
 		t.Fatalf("Expected right to be preserved, got %q", combined)
-	}
-}
-
-func TestRenderHeaderLines(t *testing.T) {
-	coll := &bru.BrunoCollection{Name: "APIGEE"}
-	m := NewModel(coll)
-	header := m.renderHeader(100, 5)
-	lines := strings.Split(header, "\n")
-	t.Logf("Header lines count: %d", len(lines))
-	for i, l := range lines {
-		t.Logf("Header line %d: %q", i, l)
 	}
 }
 
@@ -838,15 +785,10 @@ func TestRequestPaneWheelScrollingAndProtection(t *testing.T) {
 	m := NewModel(coll)
 	m.Width = 100
 	m.Height = 25
-	sidebarW, _, _, _, _ := m.layoutDimensions()
+	l := m.layout()
 
-	// Mouse wheel down over Request Pane (X: sidebarW+5, Y: 8)
-	wheelDown := tea.MouseMsg{
-		X:      sidebarW + 5,
-		Y:      8,
-		Button: tea.MouseButtonWheelDown,
-	}
-	newM, _ := m.Update(wheelDown)
+	// Mouse wheel down over the request editor rows.
+	newM, _ := m.Update(tea.MouseMsg{X: l.CX + 5, Y: l.ReqTop + 1, Button: tea.MouseButtonWheelDown})
 	m = newM.(Model)
 	if m.ReqScroll != 1 {
 		t.Errorf("Expected ReqScroll=1 after wheel down, got %d", m.ReqScroll)
@@ -855,22 +797,16 @@ func TestRequestPaneWheelScrollingAndProtection(t *testing.T) {
 		t.Errorf("Mouse wheel down must NEVER trigger URL editing")
 	}
 
-	// Scrolling over row 7 (Method / URL row) with wheel must NOT trigger edit or cycle method
-	wheelOverMethodRow := tea.MouseMsg{
-		X:      sidebarW + 5,
-		Y:      7,
-		Button: tea.MouseButtonWheelDown,
-	}
-	newM, _ = m.Update(wheelOverMethodRow)
-	m = newM.(Model)
-	if m.ReqScroll != 2 {
-		t.Errorf("Expected ReqScroll=2 after wheel over method row, got %d", m.ReqScroll)
+	// Wheel over the URL bar must not edit the URL nor cycle the method.
+	for _, x := range []int{l.CX + 1, l.CX + 20} {
+		newM, _ = m.Update(tea.MouseMsg{X: x, Y: l.URLRow, Button: tea.MouseButtonWheelDown})
+		m = newM.(Model)
 	}
 	if m.IsEditingURL {
-		t.Errorf("Wheel over method row must not activate URL editing")
+		t.Errorf("Wheel over the URL bar must not activate URL editing")
 	}
 	if m.SelectedRequest.Method != bru.MethodGet {
-		t.Errorf("Wheel over method row must not change method, got %s", m.SelectedRequest.Method)
+		t.Errorf("Wheel over the URL bar must not change method, got %s", m.SelectedRequest.Method)
 	}
 }
 
@@ -890,19 +826,12 @@ func TestDynamicHelpBarsAndSendShortcuts(t *testing.T) {
 	m.Width = 140
 	m.Height = 30
 
-	// 1. Normal mode: header shows dynamic hints ([Space] Send, [U] Edit URL),
-	// bottom status bar shows [?] Help instead of duplicating shortcuts.
+	// 1. Normal mode: the footer shows the context hints and the help button.
 	viewNormal := ansi.Strip(m.View())
-	if !strings.Contains(viewNormal, "[Space] Send") || !strings.Contains(viewNormal, "[?] Help") {
-		t.Fatalf("Expected normal mode view to show [Space] Send and [?] Help")
-	}
 	linesNormal := strings.Split(viewNormal, "\n")
 	bottomBar := linesNormal[len(linesNormal)-1]
-	if strings.Contains(bottomBar, "[Space] Send") {
-		t.Fatalf("Bottom status bar should not duplicate header shortcuts: %q", bottomBar)
-	}
-	if !strings.Contains(bottomBar, "[?] Help") {
-		t.Fatalf("Bottom status bar should show [?] Help: %q", bottomBar)
+	if !strings.Contains(bottomBar, "Space Send") || !strings.Contains(bottomBar, "? Help") {
+		t.Fatalf("Expected the footer to show Space Send and ? Help: %q", bottomBar)
 	}
 
 	// 2. Pressing Space in normal mode starts async request sending
@@ -920,10 +849,10 @@ func TestDynamicHelpBarsAndSendShortcuts(t *testing.T) {
 		t.Fatalf("Expected IsEditingContent=true")
 	}
 	viewEdit := ansi.Strip(m.View())
-	if strings.Contains(viewEdit, "[U] Edit URL") || strings.Contains(viewEdit, "[Space] Send") {
+	if strings.Contains(viewEdit, "U Edit URL") || strings.Contains(viewEdit, "Space Send") {
 		t.Fatalf("Expected content edit mode NOT to show [U] Edit URL or [Space] Send")
 	}
-	if !strings.Contains(viewEdit, "[Esc] Done Editing") || !strings.Contains(viewEdit, "[Ctrl+R] Send") {
+	if !strings.Contains(viewEdit, "Esc Done Editing") || !strings.Contains(viewEdit, "Ctrl+R Send") {
 		t.Fatalf("Expected content edit mode to show [Esc] Done Editing and [Ctrl+R] Send")
 	}
 
@@ -941,7 +870,7 @@ func TestDynamicHelpBarsAndSendShortcuts(t *testing.T) {
 	newM, _ = m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'u'}})
 	m = newM.(Model)
 	viewURL := ansi.Strip(m.View())
-	if !strings.Contains(viewURL, "[Enter] Apply URL") || strings.Contains(viewURL, "[Space] Send") {
+	if !strings.Contains(viewURL, "Enter Apply URL") || strings.Contains(viewURL, "Space Send") {
 		t.Fatalf("Expected URL edit mode to show [Enter] Apply URL and hide [Space] Send")
 	}
 }

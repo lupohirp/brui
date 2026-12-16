@@ -13,8 +13,6 @@ import (
 // bottom status bar). Displays every keybinding grouped by context, adapting
 // between a two-column and single-column scrollable layout.
 
-const helpStatusButtonLabel = "[?] Help"
-
 type helpEntry struct {
 	Key  string
 	Desc string
@@ -104,18 +102,6 @@ var helpRightSections = []helpSection{
 			{"Click / Wheel", "Select, edit, scroll with mouse"},
 		},
 	},
-}
-
-// helpStatusButtonStartCol returns the 0-based screen column where the
-// right-aligned [?] Help button begins on the status bar.
-func (m Model) helpStatusButtonStartCol() int {
-	// Button rendered as " [?] Help " (1 char padding on each side).
-	btnW := ansi.StringWidth(helpStatusButtonLabel) + 2
-	col := m.Width - btnW
-	if col < 0 {
-		return 0
-	}
-	return col
 }
 
 func (m *Model) openHelpModal() {

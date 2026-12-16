@@ -226,12 +226,7 @@ func lastRune(s string) (rune, int) {
 
 // sidebarListHeight is the number of tree rows in the sidebar.
 func (m Model) sidebarListHeight() int {
-	_, _, bodyH, _, _ := m.layoutDimensions()
-	h := bodyH - 2
-	if m.Search != nil {
-		h-- // search box row
-	}
-	return max(h, 1)
+	return max(m.layout().TreeH, 1)
 }
 
 // sidebarViewOffset is the first visible tree row: SidebarOffset adjusted

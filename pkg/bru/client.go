@@ -42,6 +42,9 @@ func ExecuteRequest(req *BrunoRequest, coll *BrunoCollection) (*HTTPResponse, er
 func ExecuteRequestContext(ctx context.Context, req *BrunoRequest, coll *BrunoCollection) (*HTTPResponse, error) {
 	// 1. Interpolate URL, substitute path params, append query params
 	finalURL := BuildURL(req, coll)
+	if err := undefinedURLVars(finalURL, coll); err != nil {
+		return nil, err
+	}
 
 	// 2. Body
 	var bodyReader io.Reader
@@ -261,4 +264,26 @@ func SyncURLFromParams(req *BrunoRequest) {
 		base += "?" + strings.Join(parts, "&")
 	}
 	req.URL = base
+}
+
+// undefinedURLVars reports {{variables}} still in the URL after
+// interpolation (pre-request scripts have already run), instead of letting
+// Go fail on an URL like "%7B%7BHOST%7D%7D/path".
+func undefinedURLVars(finalURL string, coll *BrunoCollection) error {
+	var names []string
+	seen := map[string]bool{}
+	for _, m := range varRegex.FindAllStringSubmatch(finalURL, -1) {
+		if !seen[m[1]] {
+			seen[m[1]] = true
+			names = append(names, "{{"+m[1]+"}}")
+		}
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	where := "the collection (no environment selected)"
+	if coll != nil && coll.ActiveEnvironment != "" {
+		where = "environment " + coll.ActiveEnvironment
+	}
+	return fmt.Errorf("the URL uses %s, not defined in %s: add it with E (environment manager)", strings.Join(names, ", "), where)
 }

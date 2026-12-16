@@ -77,3 +77,12 @@ func TestHistoryStore(t *testing.T) {
 		t.Fatalf("clear failed: %v", err)
 	}
 }
+
+func TestUndefinedURLVariableError(t *testing.T) {
+	coll := &BrunoCollection{ActiveEnvironment: "BLUE", RuntimeVariables: map[string]any{},
+		Environments: []*BrunoEnvironment{{Name: "BLUE", Variables: map[string]string{"OTHER": "x"}}}}
+	_, err := ExecuteRequest(&BrunoRequest{Method: MethodPost, URL: "{{BROKER_HOST}}/broker/otp"}, coll)
+	if err == nil || !strings.Contains(err.Error(), "{{BROKER_HOST}}") || !strings.Contains(err.Error(), "environment BLUE") {
+		t.Fatalf("want a clear error, got %v", err)
+	}
+}

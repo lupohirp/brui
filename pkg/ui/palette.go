@@ -55,6 +55,20 @@ func (m Model) paletteItems() []paletteItem {
 
 	if m.SelectedRequest != nil {
 		add("Send request", "run the open request", "Space", func(m *Model) tea.Cmd { return m.sendCurrentRequest() })
+	}
+	// Environments come right away: switching is the most common action.
+	for _, env := range m.Coll.Environments {
+		name := env.Name
+		hint := "switch to this environment"
+		if name == m.Coll.ActiveEnvironment {
+			hint = "active"
+		}
+		add("Environment: "+name, hint, "", do(func(m *Model) {
+			m.Coll.ActiveEnvironment = name
+			m.StatusMsg = fmt.Sprintf("Environment switched to: [%s]", name)
+		}))
+	}
+	if m.SelectedRequest != nil {
 		add("Edit URL", "", "U", do(func(m *Model) { m.startEditingURL() }))
 		for _, rt := range reqTabs {
 			id := rt.id
@@ -117,17 +131,6 @@ func (m Model) paletteItems() []paletteItem {
 	}
 	add("Change collection", "", "C", do(func(m *Model) { m.OpenCollectionPicker(false) }))
 	add("Manage environments", "variables and secrets", "E", do(func(m *Model) { m.openEnvironmentModal() }))
-	for _, env := range m.Coll.Environments {
-		name := env.Name
-		hint := "activate"
-		if name == m.Coll.ActiveEnvironment {
-			hint = "active"
-		}
-		add("Environment: "+name, hint, "", do(func(m *Model) {
-			m.Coll.ActiveEnvironment = name
-			m.StatusMsg = fmt.Sprintf("Environment switched to: [%s]", name)
-		}))
-	}
 	for i, th := range theme.AllThemes {
 		idx := i
 		hint := ""

@@ -195,3 +195,14 @@ func TestCtrlPKeepsItsMeaningInSearch(t *testing.T) {
 		t.Fatalf("ctrl+p should select the previous result: %d -> %d", before, m.SelectedIdx)
 	}
 }
+
+func TestPaletteShowsEnvironmentsFirst(t *testing.T) {
+	m := paletteTestModel()
+	m = press(m, "down", "enter", "ctrl+p")
+	view := ansi.Strip(m.View())
+	for _, want := range []string{"Environment: Local", "Environment: Staging"} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("%s should be visible without typing:\n%s", want, view)
+		}
+	}
+}

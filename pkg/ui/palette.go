@@ -369,6 +369,12 @@ func (m Model) renderPalette() string {
 	}
 	count := fmt.Sprintf(" %d/%d ", min(p.Sel+1, len(matches)), len(matches))
 	help := " ↑↓ select  Enter run  Esc close "
+	if ansi.StringWidth(help)+len(count) > inner {
+		help = ""
+	}
+	if len(count) > inner {
+		count = ""
+	}
 	gap := max(inner-ansi.StringWidth(help)-len(count), 0)
 	lines = append(lines, border.Render("╰")+sub.Render(help)+border.Render(strings.Repeat("─", gap))+sub.Render(count)+border.Render("╯"))
 	return strings.Join(lines, "\n")

@@ -33,29 +33,6 @@ type curlImportState struct {
 	ParseErr    string
 }
 
-const (
-	reqExportCurlBtnLabel = " [Y] cURL "
-	reqImportCurlBtnLabel = " [P] Import "
-)
-
-// reqActionButtonRanges returns the column spans (relative to the request
-// pane's inner area) of the [Y] cURL and [P] Import buttons drawn on the
-// separator line (row reqTop+3). Returns empty spans if the pane is too narrow.
-func reqActionButtonRanges(innerW int) (exportStart, exportEnd, importStart, importEnd int) {
-	expW := ansi.StringWidth(reqExportCurlBtnLabel)
-	impW := ansi.StringWidth(reqImportCurlBtnLabel)
-	// Leave room for "── [I] Edit Content " (~20 cols) + "──" trailing border (2 cols).
-	rightTotal := expW + 1 + impW + 2
-	if innerW < 24+rightTotal {
-		return -1, -1, -1, -1
-	}
-	importEnd = innerW - 2
-	importStart = importEnd - impW
-	exportEnd = importStart - 1
-	exportStart = exportEnd - expW
-	return exportStart, exportEnd, importStart, importEnd
-}
-
 func (m *Model) copyExportCurl(st *curlExportState) {
 	if err := writeClipboard(st.Command); err != nil {
 		st.Note = fmt.Sprintf("Clipboard error: %v", err)

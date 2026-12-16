@@ -76,8 +76,8 @@ func TestRequestTabsPreviewVsEnterAndDoubleClick(t *testing.T) {
 		t.Fatal("first enter on unopened request should open its tab, not send it")
 	}
 
-	// Single click on req-3 in sidebar (row 6+2=8) only previews it.
-	clickReq3 := tea.MouseMsg{X: 5, Y: 8, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft}
+	// Single click on req-3 in sidebar (third tree row) only previews it.
+	clickReq3 := tea.MouseMsg{X: 5, Y: m.layout().TreeTop + 2, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft}
 	nm, _ = m.Update(clickReq3)
 	m = nm.(Model)
 	if len(m.OpenTabs) != 2 || m.ActiveTabIdx != -1 || m.SelectedRequest.ID != "req-3" {
@@ -211,7 +211,7 @@ func TestRequestTabsMouseClickCloseAndWheel(t *testing.T) {
 	m := tabsTestModel(3)
 	m = press(m, "down", "enter", "down", "enter") // tabs: req-1 (0), req-2 (1), req-3 (2 active)
 
-	sidebarW, contentW, _, _, _ := m.layoutDimensions()
+	sidebarW, contentW := m.layout().CX-1, m.layout().CW // tab bar starts at CX
 	g := m.computeTabBarGeom(contentW)
 	if len(g.tabs) != 3 {
 		t.Fatalf("expected 3 visible tabs, got %d", len(g.tabs))
@@ -220,7 +220,7 @@ func TestRequestTabsMouseClickCloseAndWheel(t *testing.T) {
 	// Left-click tab 0 body -> switches to req-1.
 	clickTab0 := tea.MouseMsg{
 		X:      sidebarW + g.tabs[0].start + 2,
-		Y:      5,
+		Y:      m.layout().TabRow,
 		Action: tea.MouseActionPress,
 		Button: tea.MouseButtonLeft,
 	}
@@ -234,7 +234,7 @@ func TestRequestTabsMouseClickCloseAndWheel(t *testing.T) {
 	g = m.computeTabBarGeom(contentW)
 	clickClose1 := tea.MouseMsg{
 		X:      sidebarW + g.tabs[1].closeStart + 1,
-		Y:      5,
+		Y:      m.layout().TabRow,
 		Action: tea.MouseActionPress,
 		Button: tea.MouseButtonLeft,
 	}
@@ -248,7 +248,7 @@ func TestRequestTabsMouseClickCloseAndWheel(t *testing.T) {
 	}
 
 	// Mouse wheel down on tab bar -> next tab (req-3).
-	nm, _ = m.Update(tea.MouseMsg{X: sidebarW + 2, Y: 5, Button: tea.MouseButtonWheelDown})
+	nm, _ = m.Update(tea.MouseMsg{X: sidebarW + 2, Y: m.layout().TabRow, Button: tea.MouseButtonWheelDown})
 	m = nm.(Model)
 	if m.ActiveTabIdx != 1 || m.SelectedRequest.ID != "req-3" {
 		t.Fatalf("wheel down on tab bar failed: active=%d req=%v", m.ActiveTabIdx, m.SelectedRequest)
@@ -258,7 +258,7 @@ func TestRequestTabsMouseClickCloseAndWheel(t *testing.T) {
 	g = m.computeTabBarGeom(contentW)
 	nm, _ = m.Update(tea.MouseMsg{
 		X:      sidebarW + g.tabs[0].start + 2,
-		Y:      5,
+		Y:      m.layout().TabRow,
 		Action: tea.MouseActionPress,
 		Button: tea.MouseButtonMiddle,
 	})
@@ -350,7 +350,7 @@ func TestRequestTabsOverflowAndStrictDimensions(t *testing.T) {
 
 		// Overflow left arrow must appear when on the last of 15 tabs at 80 cols.
 		if sz[0] == 80 {
-			tabLine := ansi.Strip(lines[5])
+			tabLine := ansi.Strip(lines[m.layout().TabRow])
 			if !strings.Contains(tabLine, "◀") {
 				t.Errorf("expected left overflow arrow at 80 cols, got %q", tabLine)
 			}
@@ -360,14 +360,14 @@ func TestRequestTabsOverflowAndStrictDimensions(t *testing.T) {
 	// Clicking the left overflow arrow switches to the previous tab.
 	m.Width, m.Height = 80, 24
 	m.syncTabScroll()
-	sidebarW, contentW, _, _, _ := m.layoutDimensions()
+	sidebarW, contentW := m.layout().CX-1, m.layout().CW // tab bar starts at CX
 	g := m.computeTabBarGeom(contentW)
 	if !g.hasLeft {
 		t.Fatal("expected hasLeft=true at 80 cols with 15 tabs")
 	}
 	nm, _ := m.Update(tea.MouseMsg{
 		X:      sidebarW + g.leftStart + 1,
-		Y:      5,
+		Y:      m.layout().TabRow,
 		Action: tea.MouseActionPress,
 		Button: tea.MouseButtonLeft,
 	})
@@ -411,11 +411,11 @@ func TestRequestTabsSwitchCommitsInlineURLEdit(t *testing.T) {
 	m.URLCursor = len(m.URLEditText)
 
 	// Click tab 1 in the tab bar while URL edit is open.
-	sidebarW, contentW, _, _, _ := m.layoutDimensions()
+	sidebarW, contentW := m.layout().CX-1, m.layout().CW // tab bar starts at CX
 	g := m.computeTabBarGeom(contentW)
 	nm, _ := m.Update(tea.MouseMsg{
 		X:      sidebarW + g.tabs[1].start + 2,
-		Y:      5,
+		Y:      m.layout().TabRow,
 		Action: tea.MouseActionPress,
 		Button: tea.MouseButtonLeft,
 	})

@@ -153,6 +153,9 @@ type HTTPResponse struct {
 	IsJSON     bool              `json:"isJson"`
 	// Cookies set by the final response (Set-Cookie), already stored in the jar.
 	Cookies []*http.Cookie `json:"-"`
+	// URL actually requested (after redirects) and the phases of the request.
+	URL    string         `json:"url,omitempty"`
+	Timing *RequestTiming `json:"timing,omitempty"`
 }
 
 type ConsoleLogEntry struct {

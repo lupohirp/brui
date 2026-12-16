@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"strings"
 	"time"
@@ -41,6 +42,9 @@ func ExecuteRequest(req *BrunoRequest, coll *BrunoCollection) (*HTTPResponse, er
 func ExecuteRequestContext(ctx context.Context, req *BrunoRequest, coll *BrunoCollection) (*HTTPResponse, error) {
 	// 1. Interpolate URL, substitute path params, append query params
 	finalURL := BuildURL(req, coll)
+	if err := undefinedURLVars(finalURL, coll); err != nil {
+		return nil, err
+	}
 
 	// 2. Body
 	var bodyReader io.Reader
@@ -71,6 +75,8 @@ func ExecuteRequestContext(ctx context.Context, req *BrunoRequest, coll *BrunoCo
 		}
 	}
 
+	trace := &timingTrace{}
+	ctx = httptrace.WithClientTrace(ctx, trace.clientTrace())
 	httpReq, err := http.NewRequestWithContext(ctx, string(req.Method), finalURL, bodyReader)
 	if err != nil {
 		return nil, err
@@ -120,7 +126,6 @@ func ExecuteRequestContext(ctx context.Context, req *BrunoRequest, coll *BrunoCo
 	// 5. Send request
 	start := time.Now()
 	resp, err := httpClient.Do(httpReq)
-	duration := time.Since(start).Milliseconds()
 	if err != nil {
 		var certErr *tls.CertificateVerificationError
 		if errors.As(err, &certErr) {
@@ -133,6 +138,12 @@ func ExecuteRequestContext(ctx context.Context, req *BrunoRequest, coll *BrunoCo
 	respBytes, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, err
+	}
+	end := time.Now()
+	timing := trace.finish(start, end, resp.Proto)
+	finalReqURL := finalURL
+	if resp.Request != nil && resp.Request.URL != nil {
+		finalReqURL = resp.Request.URL.String()
 	}
 
 	respHeaders := make(map[string]string)
@@ -150,12 +161,14 @@ func ExecuteRequestContext(ctx context.Context, req *BrunoRequest, coll *BrunoCo
 	return &HTTPResponse{
 		Status:     resp.StatusCode,
 		StatusText: resp.Status,
-		DurationMs: duration,
+		DurationMs: end.Sub(start).Milliseconds(), // body included, like Bruno
 		SizeBytes:  int64(len(respBytes)),
 		Headers:    respHeaders,
 		Body:       rawBody,
 		IsJSON:     isJSON,
 		Cookies:    resp.Cookies(),
+		URL:        finalReqURL,
+		Timing:     timing,
 	}, nil
 }
 
@@ -251,4 +264,26 @@ func SyncURLFromParams(req *BrunoRequest) {
 		base += "?" + strings.Join(parts, "&")
 	}
 	req.URL = base
+}
+
+// undefinedURLVars reports {{variables}} still in the URL after
+// interpolation (pre-request scripts have already run), instead of letting
+// Go fail on an URL like "%7B%7BHOST%7D%7D/path".
+func undefinedURLVars(finalURL string, coll *BrunoCollection) error {
+	var names []string
+	seen := map[string]bool{}
+	for _, m := range varRegex.FindAllStringSubmatch(finalURL, -1) {
+		if !seen[m[1]] {
+			seen[m[1]] = true
+			names = append(names, "{{"+m[1]+"}}")
+		}
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	where := "the collection (no environment selected)"
+	if coll != nil && coll.ActiveEnvironment != "" {
+		where = "environment " + coll.ActiveEnvironment
+	}
+	return fmt.Errorf("the URL uses %s, not defined in %s: add it with E (environment manager)", strings.Join(names, ", "), where)
 }

@@ -166,11 +166,11 @@ func TestSidebarClickAfterKeyboardScroll(t *testing.T) {
 		m = press(m, "down")
 	}
 	// Click the first visible tree row inside the sidebar: it must be the row drawn there.
-	sidebarW, _, _, _, _ := m.layoutDimensions()
+	sidebarW := m.layout().SidebarW
 	x, y := -1, -1
 	firstDrawn := ""
 	for rowIdx, l := range strings.Split(ansi.Strip(m.baseView()), "\n") {
-		if rowIdx < 6 {
+		if rowIdx < m.layout().TreeTop {
 			continue
 		}
 		sidebarPart := ansi.Truncate(l, sidebarW, "")

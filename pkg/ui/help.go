@@ -13,8 +13,6 @@ import (
 // bottom status bar). Displays every keybinding grouped by context, adapting
 // between a two-column and single-column scrollable layout.
 
-const helpStatusButtonLabel = "[?] Help"
-
 type helpEntry struct {
 	Key  string
 	Desc string
@@ -29,12 +27,14 @@ var helpLeftSections = []helpSection{
 	{
 		Title: "EXPLORER & NAVIGATION",
 		Entries: []helpEntry{
+			{"Ctrl+P", "Command palette (actions, requests)"},
+			{"Ctrl+O", "Jump to any part of the screen"},
 			{"↑/↓, k/j", "Move selection up / down"},
-			{"→, l", "Expand or enter open folder"},
-			{"←, h", "Collapse or jump to parent"},
+			{"→/←, l/h", "Expand / collapse folder"},
 			{"Enter", "Toggle folder / open tab / send"},
 			{"/, Ctrl+F", "Search (name, folder, URL)"},
 			{"C", "Open / switch collection"},
+			{"H", "Requests / response History"},
 			{"N, Ctrl+N", "Create new request"},
 		},
 	},
@@ -44,12 +44,12 @@ var helpLeftSections = []helpSection{
 			{"Space, ^R, F5", "Send selected request"},
 			{"Esc", "Cancel in-flight request"},
 			{"1 – 5", "Request tabs (Headers..Docs)"},
-			{"Tab", "Response tabs (Body..Cookies)"},
+			{"Tab", "Response tabs (Body..Trace)"},
 			{"[ / ], ^PgUp/Dn", "Previous / next open request tab"},
 			{"Ctrl+W / Shift+W", "Close active / other request tabs"},
-			{"PgUp, Ctrl+U", "Scroll response up"},
-			{"PgDn, Ctrl+D", "Scroll response down"},
+			{"PgUp/Dn, ^U/^D", "Scroll response up / down"},
 			{"Ctrl+L", "Clear Console / delete Cookies"},
+			{"f, $, z/Z", "Find, JSONPath filter, fold JSON"},
 			{"O", "Fetch or refresh OAuth2 token"},
 		},
 	},
@@ -59,8 +59,7 @@ var helpLeftSections = []helpSection{
 			{"Ctrl+P / Ctrl+N", "Previous / next search result"},
 			{"Ctrl+W / Ctrl+U", "Delete word / clear search"},
 			{"Tab / Shift+Tab", "Next / prev field (New Req)"},
-			{"Ctrl+Y", "Copy OAuth2 login URL"},
-			{"Ctrl+O", "Reopen browser (OAuth2)"},
+			{"Ctrl+Y / Ctrl+O", "OAuth2: copy URL / reopen browser"},
 		},
 	},
 }
@@ -71,10 +70,10 @@ var helpRightSections = []helpSection{
 		Entries: []helpEntry{
 			{"U", "Edit URL ({{ for autocomplete)"},
 			{"I", "Edit active request tab"},
+			{"x, F4 / v", "Edit in $EDITOR / response in $PAGER"},
 			{"M", "Cycle method (GET..DELETE)"},
 			{"S", "Save request to .bru file"},
-			{"Y", "Export / copy request as cURL"},
-			{"P", "Import / paste cURL as request"},
+			{"Y / P", "Export / import a cURL command"},
 			{"Ctrl+S", "Save while editing URL / tab"},
 			{"Ctrl+R, F5", "Send while editing URL / tab"},
 			{"Tab", "Accept autocomplete / indent"},
@@ -104,18 +103,6 @@ var helpRightSections = []helpSection{
 			{"Click / Wheel", "Select, edit, scroll with mouse"},
 		},
 	},
-}
-
-// helpStatusButtonStartCol returns the 0-based screen column where the
-// right-aligned [?] Help button begins on the status bar.
-func (m Model) helpStatusButtonStartCol() int {
-	// Button rendered as " [?] Help " (1 char padding on each side).
-	btnW := ansi.StringWidth(helpStatusButtonLabel) + 2
-	col := m.Width - btnW
-	if col < 0 {
-		return 0
-	}
-	return col
 }
 
 func (m *Model) openHelpModal() {

@@ -25,26 +25,19 @@ func TestConsoleTab(t *testing.T) {
 	if !strings.Contains(m.StatusMsg, "Console") {
 		t.Errorf("status should point to the console: %q", m.StatusMsg)
 	}
-	if !strings.Contains(ansi.Strip(m.View()), "Console (2, 1!)") {
+	if !strings.Contains(ansi.Strip(m.View()), "Console 2, 1!") {
 		t.Error("console tab should show entry and error counts")
 	}
 
 	// Mouse click on the Console tab label.
-	_, _, _, reqH, _ := m.layoutDimensions()
-	sidebarW, _, _, _, _ := m.layoutDimensions()
-	var consoleX int
-	for _, tr := range m.respTabRanges() {
-		if tr.id == "console" {
-			consoleX = sidebarW + 1 + tr.start
-		}
-	}
-	nm, _ := m.Update(tea.MouseMsg{X: consoleX, Y: 5 + tabBarH + reqH + 1, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
-	m = nm.(Model)
+	l := m.layout()
+	_, ranges := m.respTabsLine(l)
+	m = clickAt(m, rangeOf(t, ranges, "console").start, l.RespTabsRow)
 	if m.ActiveRespTab != "console" {
 		t.Fatalf("click did not select console, tab=%q", m.ActiveRespTab)
 	}
 	view := ansi.Strip(m.View())
-	for _, want := range []string{"── ", "GET R", `"a": 1`, "request script error: boom", "[Ctrl+L] Clear Console"} {
+	for _, want := range []string{"── ", "GET R", `"a": 1`, "request script error: boom", "Ctrl+L Clear console"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("console view missing %q", want)
 		}
@@ -52,15 +45,15 @@ func TestConsoleTab(t *testing.T) {
 
 	// Tab cycles body -> headers -> console -> cookies -> body.
 	m.ActiveRespTab = "body"
-	for _, want := range []string{"headers", "console", "cookies", "body"} {
-		nm, _ = m.Update(tea.KeyMsg{Type: tea.KeyTab})
+	for _, want := range []string{"headers", "console", "cookies", "trace", "body"} {
+		nm, _ := m.Update(tea.KeyMsg{Type: tea.KeyTab})
 		m = nm.(Model)
 		if m.ActiveRespTab != want {
 			t.Fatalf("tab cycle: want %s, got %s", want, m.ActiveRespTab)
 		}
 	}
 
-	nm, _ = m.Update(tea.KeyMsg{Type: tea.KeyCtrlL})
+	nm, _ := m.Update(tea.KeyMsg{Type: tea.KeyCtrlL})
 	m = nm.(Model)
 	if len(m.ScriptLogs) != 0 {
 		t.Error("ctrl+l should clear the console")

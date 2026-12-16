@@ -499,8 +499,7 @@ func (m *Model) syncTabScroll() {
 	if m.Width <= 0 {
 		return
 	}
-	_, contentW, _, _, _ := m.layoutDimensions()
-	g := m.computeTabBarGeom(contentW)
+	g := m.computeTabBarGeom(m.layout().CW)
 	m.TabScroll = g.startIdx
 }
 
@@ -509,14 +508,14 @@ func (m Model) renderTabBar(width int) string {
 		return ""
 	}
 	t := m.Theme
-	barBg := lipgloss.Color(t.ModalBg)
+	barBg := lipgloss.Color(t.Bg)
 
 	if len(m.OpenTabs) == 0 {
 		empty := lipgloss.NewStyle().
 			Foreground(lipgloss.Color(t.Subtext)).
 			Background(barBg).
 			Render(" No open tabs — select a request from the sidebar")
-		return padAndPaint(empty, width, t.Subtext, t.ModalBg)
+		return padAndPaint(empty, width, t.Subtext, t.Bg)
 	}
 
 	g := m.computeTabBarGeom(width)
@@ -547,7 +546,7 @@ func (m Model) renderTabBar(width int) string {
 
 	for idx, hit := range g.tabs {
 		if idx > 0 {
-			sb.WriteString(sepStyle.Render("│"))
+			sb.WriteString(sepStyle.Render(" "))
 			curW++
 		}
 		tab := m.OpenTabs[hit.tabIdx]
@@ -558,17 +557,13 @@ func (m Model) renderTabBar(width int) string {
 		nameFg := lipgloss.Color(t.Subtext)
 		closeFg := lipgloss.Color(t.Border)
 		if isActive {
-			bg = lipgloss.Color(t.Selection)
-			nameFg = lipgloss.Color(t.SelectionFg)
+			bg = lipgloss.Color(t.Surface)
+			nameFg = lipgloss.Color(t.Fg)
 			closeFg = lipgloss.Color(t.Subtext)
 		}
 
 		var part strings.Builder
-		if isActive {
-			part.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color(t.Accent)).Background(bg).Bold(true).Render("▎"))
-		} else {
-			part.WriteString(lipgloss.NewStyle().Background(bg).Render(" "))
-		}
+		part.WriteString(lipgloss.NewStyle().Background(bg).Render(" "))
 
 		methodSt := lipgloss.NewStyle().Foreground(theme.MethodColor(string(req.Method), t)).Background(bg).Bold(true)
 		part.WriteString(methodSt.Render(string(req.Method)))
@@ -576,12 +571,12 @@ func (m Model) renderTabBar(width int) string {
 		name := ansi.Truncate(req.Name, g.maxNameCols, "…")
 		nameSt := lipgloss.NewStyle().Foreground(nameFg).Background(bg)
 		if isActive {
-			nameSt = nameSt.Bold(true)
+			nameSt = nameSt.Bold(true).Underline(true)
 		}
 		part.WriteString(nameSt.Render(" " + name))
 
 		if m.ModifiedRequests[req.ID] {
-			part.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color(t.Warn)).Background(bg).Bold(true).Render(" *"))
+			part.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color(t.Warn)).Background(bg).Bold(true).Render(" ●"))
 		}
 		if m.IsSending && m.sendingReq == req {
 			part.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color(t.Accent)).Background(bg).Bold(true).Render(" " + spinChar))
@@ -607,7 +602,7 @@ func (m Model) renderTabBar(width int) string {
 		curW += ansi.StringWidth(s)
 	}
 
-	return padAndPaint(sb.String(), width, t.Fg, t.ModalBg)
+	return padAndPaint(sb.String(), width, t.Fg, t.Bg)
 }
 
 // handleTabBarMouse handles clicks and wheel events over the request tab strip.

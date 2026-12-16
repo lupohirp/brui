@@ -177,33 +177,19 @@ func TestCurlButtonsClickOnRequestSeparator(t *testing.T) {
 	m := NewModel(coll)
 	m.Width, m.Height = 120, 35
 
-	sidebarW, contentW, _, _, _ := m.layoutDimensions()
-	expStart, _, impStart, _ := reqActionButtonRanges(contentW - 2)
-	if expStart < 0 || impStart < 0 {
-		t.Fatal("expected action buttons visible at 120x35")
-	}
+	l := m.layout()
+	_, ranges := m.reqTabsLine(l)
+	exp, imp := rangeOf(t, ranges, "curl-export"), rangeOf(t, ranges, "curl-import")
 
-	// Click [Y] cURL button on separator row (reqTop+3 = 9).
-	nm, _ := m.Update(tea.MouseMsg{
-		X:      sidebarW + 1 + expStart + 2,
-		Y:      5 + tabBarH + 3,
-		Action: tea.MouseActionPress,
-		Button: tea.MouseButtonLeft,
-	})
-	m = nm.(Model)
+	// Click the cURL export button on the request tabs row.
+	m = clickAt(m, exp.start+1, l.ReqTabsRow)
 	if m.CurlExport == nil {
-		t.Fatal("clicking [Y] cURL button should open CurlExport modal")
+		t.Fatal("clicking the cURL button should open CurlExport modal")
 	}
 	m = press(m, "esc")
 
-	// Click [P] Import button on separator row (reqTop+3 = 9).
-	nm, _ = m.Update(tea.MouseMsg{
-		X:      sidebarW + 1 + impStart + 2,
-		Y:      5 + tabBarH + 3,
-		Action: tea.MouseActionPress,
-		Button: tea.MouseButtonLeft,
-	})
-	m = nm.(Model)
+	// Click the Import button.
+	m = clickAt(m, imp.start+1, l.ReqTabsRow)
 	if m.CurlImport == nil {
 		t.Fatal("clicking [P] Import button should open CurlImport modal")
 	}

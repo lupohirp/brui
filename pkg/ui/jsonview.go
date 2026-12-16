@@ -3,7 +3,6 @@ package ui
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"strings"
 	"unicode/utf8"
 
@@ -21,6 +20,7 @@ type span struct {
 	text  string
 	color string
 	bold  bool
+	bg    string // optional background (search matches)
 }
 
 type jsonPalette struct {
@@ -53,7 +53,7 @@ func jsonSpans(line string, p jsonPalette) []span {
 			out[n-1].text += text
 			return
 		}
-		out = append(out, span{text, color, bold})
+		out = append(out, span{text: text, color: color, bold: bold})
 	}
 	// strSpans colors a string, highlighting {{variables}} inside it.
 	strSpans := func(s, color string) {
@@ -152,6 +152,9 @@ func renderSpans(spans []span) string {
 		if s.bold {
 			st = st.Bold(true)
 		}
+		if s.bg != "" {
+			st = st.Background(lipgloss.Color(s.bg))
+		}
 		sb.WriteString(st.Render(s.text))
 	}
 	return sb.String()
@@ -208,7 +211,9 @@ func wrapSpans(spans []span, width int) [][]span {
 					continue
 				}
 			}
-			row = append(row, span{text[:cut], s.color, s.bold})
+			piece := s
+			piece.text = text[:cut]
+			row = append(row, piece)
 			used += w
 			text = text[cut:]
 			if text != "" {
@@ -223,57 +228,31 @@ func wrapSpans(spans []span, width int) [][]span {
 // bodyCache keeps the rendered response body; the view is redrawn on every
 // mouse move, and re-indenting/highlighting a large body each time is slow.
 type bodyCache struct {
-	resp  *bru.HTTPResponse
-	theme string
-	width int
-	lines []string
+	resp   *bru.HTTPResponse
+	theme  string
+	width  int
+	ex     *respExplore
+	exRev  int
+	lines  []string
+	rowSrc []int // source line of each row (for folding clicks)
 }
 
 // responseBodyLines returns the rendered body rows for a pane width.
 func (m Model) responseBodyLines(width int) []string {
 	resp := m.LastResponse
-	if c := m.bodyCache; c != nil && c.resp == resp && c.theme == m.Theme.Name && c.width == width {
+	ex := m.exploreView()
+	rev := 0
+	if ex != nil {
+		rev = ex.rev
+	}
+	if c := m.bodyCache; c != nil && c.resp == resp && c.theme == m.Theme.Name && c.width == width && c.ex == ex && c.exRev == rev {
 		return c.lines
 	}
-	lines := renderBody(resp, m.Theme, width)
+	lines, rowSrc := renderExploredBody(resp, ex, m.Theme, width)
 	if m.bodyCache != nil {
-		*m.bodyCache = bodyCache{resp: resp, theme: m.Theme.Name, width: width, lines: lines}
+		*m.bodyCache = bodyCache{resp: resp, theme: m.Theme.Name, width: width, ex: ex, exRev: rev, lines: lines, rowSrc: rowSrc}
 	}
 	return lines
-}
-
-func renderBody(resp *bru.HTTPResponse, t theme.Theme, width int) []string {
-	body := resp.Body
-	isJSON := false
-	if resp.IsJSON {
-		body, isJSON = prettyJSON(body)
-	}
-	body = strings.ReplaceAll(body, "\r\n", "\n")
-	src := strings.Split(strings.TrimRight(body, "\n"), "\n")
-
-	numW := len(fmt.Sprint(len(src)))
-	gutter := lipgloss.NewStyle().Foreground(lipgloss.Color(t.Border))
-	textW := width - numW - 3 // " 12 " + text
-	p := paletteFor(t)
-
-	var out []string
-	for i, line := range src {
-		line = strings.ReplaceAll(line, "\t", "    ")
-		var spans []span
-		if isJSON {
-			spans = jsonSpans(line, p)
-		} else {
-			spans = []span{{text: line, color: t.Fg}}
-		}
-		for j, row := range wrapSpans(spans, textW) {
-			num := strings.Repeat(" ", numW)
-			if j == 0 {
-				num = fmt.Sprintf("%*d", numW, i+1)
-			}
-			out = append(out, " "+gutter.Render(num)+"  "+renderSpans(row))
-		}
-	}
-	return out
 }
 
 // highlightJSONText colors a request body (no re-indent: it is the file's

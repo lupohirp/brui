@@ -64,6 +64,7 @@ func (m Model) paletteItems() []paletteItem {
 				m.startEditingContent()
 			}))
 		}
+		add("Edit in external editor", "the active tab in $VISUAL / $EDITOR", "x", func(m *Model) tea.Cmd { return m.openInEditor() })
 		add("Change method", "cycle GET, POST, PUT, PATCH, DELETE", "M", do(func(m *Model) { m.cycleMethod() }))
 		add("Save request", "write the .bru file", "S", do(func(m *Model) { _ = m.saveCurrentRequest() }))
 		add("Copy as cURL", "export the request as a curl command", "Y", do(func(m *Model) { m.openCurlExportModal() }))
@@ -79,6 +80,7 @@ func (m Model) paletteItems() []paletteItem {
 	add("Search requests", "filter the sidebar", "/", do(func(m *Model) { m.openSearch() }))
 	add("Jump", "move to any part of the screen with one key", "^O", do(func(m *Model) { m.Jump = true }))
 	if m.LastResponse != nil {
+		add("Open response in pager", "$PAGER (less)", "v", func(m *Model) tea.Cmd { return m.openInPager() })
 		add("Find in response", "highlight text in the body", "f", do(func(m *Model) { m.startExploreInput("find") }))
 		if m.LastResponse.IsJSON {
 			add("Filter response (JSONPath)", "e.g. $.items[*].id", "$", do(func(m *Model) { m.startExploreInput("filter") }))

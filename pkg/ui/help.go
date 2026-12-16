@@ -70,10 +70,10 @@ var helpRightSections = []helpSection{
 		Entries: []helpEntry{
 			{"U", "Edit URL ({{ for autocomplete)"},
 			{"I", "Edit active request tab"},
+			{"x, F4 / v", "Edit in $EDITOR / response in $PAGER"},
 			{"M", "Cycle method (GET..DELETE)"},
 			{"S", "Save request to .bru file"},
-			{"Y", "Export / copy request as cURL"},
-			{"P", "Import / paste cURL as request"},
+			{"Y / P", "Export / import a cURL command"},
 			{"Ctrl+S", "Save while editing URL / tab"},
 			{"Ctrl+R, F5", "Send while editing URL / tab"},
 			{"Tab", "Accept autocomplete / indent"},

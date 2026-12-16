@@ -105,6 +105,9 @@ func (m Model) baseView() string {
 	}
 	rows[m.Height-1] = m.renderFooter(l)
 	screen := strings.Join(rows, "\n")
+	if box, row, col, ok := m.headerACBox(l); ok {
+		screen = overlayAt(screen, box, row, col, m.Width)
+	}
 
 	switch {
 	case m.CollectionPicker != nil:
@@ -926,7 +929,10 @@ func (m Model) footerHints() []keyHint {
 	case m.IsEditingURL:
 		return []keyHint{{"Enter", "Apply URL"}, {"Esc", "Cancel"}, {"Ctrl+R", "Send"}, {"Ctrl+S", "Save"}, {"Tab", "Complete"}, {"^P", "Commands"}}
 	case m.IsEditingContent:
-		return []keyHint{{"Esc", "Done Editing"}, {"Ctrl+S", "Save"}, {"Ctrl+R", "Send"}, {"Tab", "Indent"}, {"^P", "Commands"}}
+		if m.HeaderAC != nil {
+			return []keyHint{{"Tab/Enter", "Accept"}, {"↑/↓", "Choose"}, {"Esc", "Close list"}}
+		}
+		return []keyHint{{"Esc", "Done Editing"}, {"Ctrl+S", "Save"}, {"Ctrl+R", "Send"}, {"F4", "$EDITOR"}, {"Tab", "Indent"}, {"^P", "Commands"}}
 	case m.OAuthPrompt != nil && m.OAuthPrompt.Prompt.Automatic:
 		return []keyHint{{"Esc", "Cancel"}}
 	case m.OAuthPrompt != nil:
@@ -955,7 +961,11 @@ func (m Model) footerHints() []keyHint {
 	if m.SelectedRequest != nil && bru.EffectiveOAuth2(m.SelectedRequest, m.Coll) != nil {
 		hints = append(hints, keyHint{"O", "OAuth2 token"})
 	}
-	return append(hints, keyHint{"H", "History"}, keyHint{"q", "Quit"})
+	hints = append(hints, keyHint{"H", "History"}, keyHint{"x", "$EDITOR"})
+	if m.LastResponse != nil {
+		hints = append(hints, keyHint{"v", "Pager"})
+	}
+	return append(hints, keyHint{"q", "Quit"})
 }
 
 func (m Model) renderHint(h keyHint) string {
@@ -1027,6 +1037,9 @@ func (m Model) renderFooter(l screenLayout) string {
 
 func (m *Model) handleMainMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	l := m.layout()
+	if msg.Action == tea.MouseActionPress {
+		m.HeaderAC = nil
+	}
 	x, y := msg.X, msg.Y
 	inSidebar := x < l.SidebarW
 	inContent := x >= l.FullCX

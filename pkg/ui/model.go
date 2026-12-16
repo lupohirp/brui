@@ -148,6 +148,8 @@ type Model struct {
 	HistIdx    int
 	HistOffset int
 
+	HeaderAC *headerACState // header name/value dropdown while editing Headers
+
 	// Async request execution
 	IsSending  bool
 	sendingReq *bru.BrunoRequest
@@ -320,7 +322,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m.handleURLEditKeys(msg)
 		}
 		if m.IsEditingContent {
-			return m.handleContentEditKeys(msg)
+			if msg.String() == "f4" {
+				return m, m.openInEditor()
+			}
+			if m.handleHeaderACKeys(msg) {
+				return m, nil
+			}
+			nm, cmd := m.handleContentEditKeys(msg)
+			mm := nm.(Model)
+			mm.updateHeaderAC()
+			return mm, cmd
 		}
 		if m.Search != nil {
 			return m.handleSearchKeys(msg)
@@ -361,6 +372,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case oauthDoneMsg:
 		m.applyOAuthDone(msg)
+		return m, nil
+
+	case editorDoneMsg:
+		m.applyEditorDone(msg)
+		return m, nil
+
+	case pagerDoneMsg:
+		m.applyPagerDone(msg)
 		return m, nil
 
 	case spinnerTickMsg:
@@ -1080,6 +1099,10 @@ func (m *Model) handleNormalKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "t", "T":
 		m.cycleTheme()
 
+	case "x":
+		return *m, m.openInEditor()
+	case "v":
+		return *m, m.openInPager()
 	case "f":
 		m.startExploreInput("find")
 	case "$":

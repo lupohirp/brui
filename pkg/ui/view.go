@@ -192,7 +192,20 @@ func (m Model) sidebarRows(l screenLayout) []string {
 	for _, f := range m.Coll.Folders {
 		count(f)
 	}
-	set(l.SideTabsRow, " "+m.fg(t.Accent).Bold(true).Underline(true).Render("Requests")+sub.Render(fmt.Sprintf(" %d", total)))
+	_ = total
+	sideTabs, _ := m.sideTabsLine()
+	set(l.SideTabsRow, sideTabs)
+
+	if m.SideMode == "history" {
+		set(l.SideSearchRow, " "+sub.Render("Responses, newest first"))
+		selLine := func(s string) string { return padAndPaint(s, sw, t.SelectionFg, t.Selection) + edge }
+		for i, row := range m.historyRows(l, sw, line, selLine) {
+			if l.TreeTop+i < n {
+				rows[l.TreeTop+i] = row
+			}
+		}
+		return rows
+	}
 
 	if m.Search != nil {
 		if l.SideSearchRow < n {
@@ -795,6 +808,8 @@ func (m Model) responseContentLines(l screenLayout) []string {
 		return m.consoleLines()
 	case m.ActiveRespTab == "cookies":
 		return m.cookieLines(l.CW)
+	case m.ActiveRespTab == "trace":
+		return m.traceLines(l.CW)
 	case m.SelectedRequest == nil && m.LastResponse == nil:
 		return []string{sub.Render(" No request open. Select a request from the sidebar.")}
 	case m.LastResponse == nil:
@@ -924,6 +939,8 @@ func (m Model) footerHints() []keyHint {
 		return []keyHint{{"Enter", "Apply"}, {"Esc", "Cancel"}, {"Ctrl+U", "Clear"}}
 	case m.IsSending:
 		return []keyHint{{"Esc", "Cancel request"}, {"↑/↓", "Select"}}
+	case m.SideMode == "history":
+		return []keyHint{{"↑/↓", "Select"}, {"Enter", "Open response"}, {"H", "Requests"}, {"Space", "Send"}, {"^P", "Commands"}, {"q", "Quit"}}
 	}
 	hints := []keyHint{{"Space", "Send"}, {"^P", "Commands"}, {"^O", "Jump"}, {"U", "Edit URL"}, {"I", "Edit"}, {"/", "Search"}, {"E", "Env"}, {"S", "Save"}}
 	if m.LastResponse != nil && m.ActiveRespTab == "body" {
@@ -938,7 +955,7 @@ func (m Model) footerHints() []keyHint {
 	if m.SelectedRequest != nil && bru.EffectiveOAuth2(m.SelectedRequest, m.Coll) != nil {
 		hints = append(hints, keyHint{"O", "OAuth2 token"})
 	}
-	return append(hints, keyHint{"q", "Quit"})
+	return append(hints, keyHint{"H", "History"}, keyHint{"q", "Quit"})
 }
 
 func (m Model) renderHint(h keyHint) string {
@@ -1025,6 +1042,12 @@ func (m *Model) handleMainMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		up := msg.Button == tea.MouseButtonWheelUp
 		down := msg.Button == tea.MouseButtonWheelDown
 		switch {
+		case inSidebar && m.SideMode == "history":
+			if up {
+				m.moveHistory(-1)
+			} else if down {
+				m.moveHistory(1)
+			}
 		case inSidebar && y >= l.TreeTop && y < l.FooterRow:
 			h := m.sidebarListHeight()
 			if up && m.SidebarOffset > 0 {
@@ -1079,6 +1102,19 @@ func (m *Model) handleMainMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	}
 
 	if inSidebar {
+		if y == l.SideTabsRow {
+			_, ranges := m.sideTabsLine()
+			if id := hitRange(ranges, x); id != "" && (id == "history") != (m.SideMode == "history") {
+				m.toggleSideMode()
+			}
+			return *m, nil
+		}
+		if m.SideMode == "history" {
+			if y >= l.TreeTop {
+				m.openHistoryEntry(m.HistOffset + y - l.TreeTop)
+			}
+			return *m, nil
+		}
 		switch {
 		case y == l.SideSearchRow:
 			if m.Search == nil {

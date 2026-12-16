@@ -142,6 +142,12 @@ type Model struct {
 
 	respEx *respExplore // find / filter / folding of the response on screen
 
+	// Response history: the store (nil = disabled) and the sidebar view.
+	History    *bru.HistoryStore
+	SideMode   string // "" = requests, "history"
+	HistIdx    int
+	HistOffset int
+
 	// Async request execution
 	IsSending  bool
 	sendingReq *bru.BrunoRequest
@@ -461,6 +467,11 @@ func (m *Model) applyRunResultFor(r *bru.RunResult, label string, target *bru.Br
 		m.StatusMsg = fmt.Sprintf("Error: %v", r.Err)
 	default:
 		m.applyResponseToRequest(target, r.Response)
+		if target != nil {
+			m.recordHistory(target, r.Response)
+		} else {
+			m.recordHistory(m.SelectedRequest, r.Response)
+		}
 		if target != nil && m.SelectedRequest != target {
 			m.StatusMsg = fmt.Sprintf("Done [%s]: %s (%dms)", target.Name, r.Response.StatusText, r.Response.DurationMs)
 		} else {
@@ -960,7 +971,25 @@ func (m *Model) collapseOrParent() {
 }
 
 func (m *Model) handleNormalKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if m.SideMode == "history" {
+		switch msg.String() {
+		case "up", "k":
+			m.moveHistory(-1)
+			return *m, nil
+		case "down", "j":
+			m.moveHistory(1)
+			return *m, nil
+		case "enter", "right", "l":
+			m.openHistoryEntry(m.HistIdx)
+			return *m, nil
+		case "/", "ctrl+f":
+			m.SideMode = ""
+		}
+	}
 	switch msg.String() {
+	case "H":
+		m.toggleSideMode()
+
 	case "q", "ctrl+c":
 		return *m, tea.Quit
 

@@ -13,6 +13,7 @@ var respTabs = []struct{ id, label string }{
 	{"headers", "Headers"},
 	{"console", "Console"},
 	{"cookies", "Cookies"},
+	{"trace", "Trace"},
 }
 
 func nextRespTab(cur string) string {

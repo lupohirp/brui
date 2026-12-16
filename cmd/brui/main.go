@@ -156,6 +156,13 @@ func main() {
 	// Cookies from Set-Cookie are kept between sessions (encrypted, 0600).
 	bru.UseCookieJar(bru.NewCookieJar(bru.DefaultCookieJarPath()))
 	m.OAuth = bru.NewOAuth2Manager(bru.DefaultTokenCachePath())
+	// Response history (0600 files in the user cache dir); BRUI_NO_HISTORY=1
+	// keeps responses in memory only.
+	if os.Getenv("BRUI_NO_HISTORY") != "" {
+		m.History = bru.NewHistoryStore("")
+	} else {
+		m.History = bru.NewHistoryStore(bru.DefaultHistoryDir())
+	}
 	m.OAuth.LoginWindow = weblogin.Window()
 
 	if opts.insecure || cfg.Insecure {

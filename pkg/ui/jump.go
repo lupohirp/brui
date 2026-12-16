@@ -98,6 +98,21 @@ func (m Model) jumpTargets() []jumpTarget {
 		add(l.TabRow, l.CX+th.start, do(func(m *Model) { m.switchToTab(idx) }))
 	}
 
+	_, side := m.sideTabsLine()
+	for _, r := range side {
+		if (r.id == "history") != (m.SideMode == "history") {
+			add(l.SideTabsRow, r.start, do(func(m *Model) { m.toggleSideMode() }))
+		}
+	}
+	if m.SideMode == "history" {
+		n := len(m.historyEntries())
+		for r := 0; r < l.TreeH && m.HistOffset+r < n; r++ {
+			idx := m.HistOffset + r
+			add(l.TreeTop+r, 0, do(func(m *Model) { m.openHistoryEntry(idx) }))
+		}
+		return out
+	}
+
 	add(l.SideSearchRow, 1, do(func(m *Model) { m.openSearch() }))
 
 	offset := m.sidebarViewOffset()

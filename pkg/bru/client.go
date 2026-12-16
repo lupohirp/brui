@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"strings"
 	"time"
@@ -71,6 +72,8 @@ func ExecuteRequestContext(ctx context.Context, req *BrunoRequest, coll *BrunoCo
 		}
 	}
 
+	trace := &timingTrace{}
+	ctx = httptrace.WithClientTrace(ctx, trace.clientTrace())
 	httpReq, err := http.NewRequestWithContext(ctx, string(req.Method), finalURL, bodyReader)
 	if err != nil {
 		return nil, err
@@ -120,7 +123,6 @@ func ExecuteRequestContext(ctx context.Context, req *BrunoRequest, coll *BrunoCo
 	// 5. Send request
 	start := time.Now()
 	resp, err := httpClient.Do(httpReq)
-	duration := time.Since(start).Milliseconds()
 	if err != nil {
 		var certErr *tls.CertificateVerificationError
 		if errors.As(err, &certErr) {
@@ -133,6 +135,12 @@ func ExecuteRequestContext(ctx context.Context, req *BrunoRequest, coll *BrunoCo
 	respBytes, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, err
+	}
+	end := time.Now()
+	timing := trace.finish(start, end, resp.Proto)
+	finalReqURL := finalURL
+	if resp.Request != nil && resp.Request.URL != nil {
+		finalReqURL = resp.Request.URL.String()
 	}
 
 	respHeaders := make(map[string]string)
@@ -150,12 +158,14 @@ func ExecuteRequestContext(ctx context.Context, req *BrunoRequest, coll *BrunoCo
 	return &HTTPResponse{
 		Status:     resp.StatusCode,
 		StatusText: resp.Status,
-		DurationMs: duration,
+		DurationMs: end.Sub(start).Milliseconds(), // body included, like Bruno
 		SizeBytes:  int64(len(respBytes)),
 		Headers:    respHeaders,
 		Body:       rawBody,
 		IsJSON:     isJSON,
 		Cookies:    resp.Cookies(),
+		URL:        finalReqURL,
+		Timing:     timing,
 	}, nil
 }
 

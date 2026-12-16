@@ -105,6 +105,14 @@ func (m Model) paletteItems() []paletteItem {
 		add("Next tab", "", "]", do(func(m *Model) { m.nextTab() }))
 		add("Previous tab", "", "[", do(func(m *Model) { m.prevTab() }))
 	}
+	if m.SideMode == "history" {
+		add("Show requests", "sidebar", "H", do(func(m *Model) { m.toggleSideMode() }))
+	} else {
+		add("Show history", "past responses of this collection", "H", do(func(m *Model) { m.toggleSideMode() }))
+	}
+	if len(m.historyEntries()) > 0 {
+		add("Clear history", "delete the stored responses of this collection", "", do(func(m *Model) { m.clearHistory() }))
+	}
 	add("Change collection", "", "C", do(func(m *Model) { m.OpenCollectionPicker(false) }))
 	add("Manage environments", "variables and secrets", "E", do(func(m *Model) { m.openEnvironmentModal() }))
 	for _, env := range m.Coll.Environments {

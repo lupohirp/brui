@@ -44,7 +44,7 @@ func TestJSONSpansClassification(t *testing.T) {
 
 func TestResponseBodyIsPrettyNumberedAndWrapped(t *testing.T) {
 	resp := &bru.HTTPResponse{Status: 200, Body: sampleJSON, IsJSON: true}
-	lines := renderBody(resp, theme.Mocha, 60)
+	lines, _ := renderExploredBody(resp, nil, theme.Mocha, 60)
 	var plain []string
 	for _, l := range lines {
 		plain = append(plain, ansi.Strip(l))
@@ -53,7 +53,7 @@ func TestResponseBodyIsPrettyNumberedAndWrapped(t *testing.T) {
 		}
 	}
 	text := strings.Join(plain, "\n")
-	if !strings.Contains(text, " 1  {") || !strings.Contains(text, `    "name": "Alice",`) {
+	if !strings.Contains(text, " 1 ▾ {") || !strings.Contains(text, `    "name": "Alice",`) {
 		t.Fatalf("not pretty-printed with line numbers:\n%s", text)
 	}
 	// The long token wraps: continuation rows have no number and keep the indentation.
@@ -74,8 +74,8 @@ func TestResponseBodyIsPrettyNumberedAndWrapped(t *testing.T) {
 
 func TestNonJSONBodyWrapsWithoutColors(t *testing.T) {
 	resp := &bru.HTTPResponse{Body: "<html>" + strings.Repeat("x", 100) + "</html>\nsecond"}
-	lines := renderBody(resp, theme.Mocha, 40)
-	if len(lines) < 4 || !strings.Contains(ansi.Strip(lines[len(lines)-1]), "2  second") {
+	lines, _ := renderExploredBody(resp, nil, theme.Mocha, 40)
+	if len(lines) < 4 || !strings.Contains(ansi.Strip(lines[len(lines)-1]), "2   second") {
 		t.Fatalf("plain body: %q", lines)
 	}
 }

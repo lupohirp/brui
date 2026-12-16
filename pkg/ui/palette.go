@@ -78,6 +78,17 @@ func (m Model) paletteItems() []paletteItem {
 	add("Import cURL", "paste a curl command as a new request", "P", do(func(m *Model) { m.openCurlImportModal() }))
 	add("Search requests", "filter the sidebar", "/", do(func(m *Model) { m.openSearch() }))
 	add("Jump", "move to any part of the screen with one key", "^O", do(func(m *Model) { m.Jump = true }))
+	if m.LastResponse != nil {
+		add("Find in response", "highlight text in the body", "f", do(func(m *Model) { m.startExploreInput("find") }))
+		if m.LastResponse.IsJSON {
+			add("Filter response (JSONPath)", "e.g. $.items[*].id", "$", do(func(m *Model) { m.startExploreInput("filter") }))
+			add("Fold JSON", "collapse to the top level", "z", do(func(m *Model) { m.foldAll(true) }))
+			add("Unfold JSON", "expand every node", "Z", do(func(m *Model) { m.foldAll(false) }))
+			if ex := m.exploreView(); ex != nil && ex.filter != "" {
+				add("Clear response filter", ex.filter, "", do(func(m *Model) { m.applyFilter("") }))
+			}
+		}
+	}
 	for _, rt := range respTabs {
 		id := rt.id
 		add("Show response "+strings.ToLower(rt.label), "", "Tab", do(func(m *Model) { m.setRespTab(id) }))

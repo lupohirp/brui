@@ -837,8 +837,14 @@ func (m Model) respInfoBar(l screenLayout) string {
 	bar := lipgloss.NewStyle().Background(lipgloss.Color(t.Surface))
 	lines := m.responseContentLines(l)
 	var left string
-	switch m.ActiveRespTab {
-	case "body":
+	info, hasInfo := "", false
+	if m.ActiveRespTab == "body" {
+		info, hasInfo = m.exploreInfo(bar)
+	}
+	switch {
+	case hasInfo:
+		left = info
+	case m.ActiveRespTab == "body":
 		ct := headerValue(m.LastResponse.Headers, "Content-Type")
 		if i := strings.Index(ct, ";"); i >= 0 {
 			ct = ct[:i]
@@ -912,10 +918,17 @@ func (m Model) footerHints() []keyHint {
 		return []keyHint{{"Enter", "Submit"}, {"Ctrl+Y", "Copy URL"}, {"Ctrl+O", "Reopen browser"}, {"Esc", "Cancel"}}
 	case m.Search != nil:
 		return []keyHint{{"Enter", "Open"}, {"↑/↓", "Select"}, {"Esc", "Cancel"}}
+	case m.exploreView() != nil && m.exploreView().inputKind == "find":
+		return []keyHint{{"Enter/↓", "Next"}, {"↑", "Previous"}, {"Esc", "Close"}}
+	case m.exploreView() != nil && m.exploreView().inputKind == "filter":
+		return []keyHint{{"Enter", "Apply"}, {"Esc", "Cancel"}, {"Ctrl+U", "Clear"}}
 	case m.IsSending:
 		return []keyHint{{"Esc", "Cancel request"}, {"↑/↓", "Select"}}
 	}
 	hints := []keyHint{{"Space", "Send"}, {"^P", "Commands"}, {"^O", "Jump"}, {"U", "Edit URL"}, {"I", "Edit"}, {"/", "Search"}, {"E", "Env"}, {"S", "Save"}}
+	if m.LastResponse != nil && m.ActiveRespTab == "body" {
+		hints = append(hints[:3], append([]keyHint{{"f", "Find"}, {"$", "Filter"}, {"z", "Fold"}}, hints[3:]...)...)
+	}
 	if m.ActiveRespTab == "console" && len(m.ScriptLogs) > 0 {
 		hints = append([]keyHint{{"Ctrl+L", "Clear console"}}, hints...)
 	}
@@ -1155,6 +1168,10 @@ func (m *Model) handleMainMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 			offset += len(lines[i]) + 1
 		}
 		m.ContentCursor = offset + runeOffset(lines[target], max(x-l.CX-1, 0))
+
+	case y >= l.RespTop && y < l.InfoRow && m.ActiveRespTab == "body" && m.LastResponse != nil && !m.isSelectedRequestSending():
+		lines := m.responseBodyLines(l.CW)
+		m.toggleFoldAtRow(m.respScrollOffset(len(lines), l.RespH) + y - l.RespTop)
 
 	case y == l.RespTabsRow:
 		_, ranges := m.respTabsLine(l)

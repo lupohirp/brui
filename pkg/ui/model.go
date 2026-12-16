@@ -140,6 +140,8 @@ type Model struct {
 	Palette *paletteState
 	Jump    bool
 
+	respEx *respExplore // find / filter / folding of the response on screen
+
 	// Async request execution
 	IsSending  bool
 	sendingReq *bru.BrunoRequest
@@ -269,6 +271,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.Jump {
 			return m.handleJumpKeys(msg)
+		}
+		if ex := m.exploreView(); ex != nil && ex.inputKind != "" && !m.anyModalOpen() {
+			return m.handleExploreInputKeys(msg)
 		}
 		if !m.anyModalOpen() {
 			switch msg.String() {
@@ -1045,6 +1050,15 @@ func (m *Model) handleNormalKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case "t", "T":
 		m.cycleTheme()
+
+	case "f":
+		m.startExploreInput("find")
+	case "$":
+		m.startExploreInput("filter")
+	case "z":
+		m.foldAll(true)
+	case "Z":
+		m.foldAll(false)
 
 	case "?", "f1":
 		m.openHelpModal()
